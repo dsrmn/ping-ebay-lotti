@@ -83,9 +83,9 @@ LANGUAGE = {
 }
 
 OTHER_GAMES = {
-    "pokemon": [r"yu-?gi-?oh", r"\bygo\b", r"magic", r"\bmtg\b", r"one piece", r"digimon", r"lorcana",
+    "pokemon": [r"yu-?gi-?oh", r"\bygo\b", r"\bmagic\b(?! ?ian)", r"\bmtg\b", r"one piece", r"digimon", r"lorcana",
                 r"dragon ?ball", r"naruto", r"panini", r"calciatori", r"fifa"],
-    "yugioh": [r"pokemon", r"magic", r"\bmtg\b", r"one piece", r"digimon", r"lorcana", r"dragon ?ball",
+    "yugioh": [r"pokemon", r"\bmagic\b(?! ?ian)", r"\bmtg\b", r"one piece", r"digimon", r"lorcana", r"dragon ?ball",
                r"naruto", r"panini", r"calciatori", r"fifa"],
 }
 

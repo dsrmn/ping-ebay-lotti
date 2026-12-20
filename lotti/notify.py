@@ -14,8 +14,8 @@ def eur(x):
     return f"{x:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def format_message(lst, v, drop_from=None) -> str:
-    head = "🔻 Ribasso" if drop_from else "🟢 Occasione"
+def format_message(lst, v, drop_from=None, preview=False) -> str:
+    head = "⚪ Anteprima (sotto le soglie, non verrebbe inviato):" if preview else ("🔻 Ribasso" if drop_from else "🟢 Occasione")
     kind = (f"Asta · {lst.bids} offerte" + (f" · chiude tra {lst.hours_left:.0f} h" if lst.hours_left is not None else "")
             if lst.auction else "Compralo Subito")
     ship = "sped. non indicata" if lst.shipping is None else f"sped. {eur(lst.shipping)}"

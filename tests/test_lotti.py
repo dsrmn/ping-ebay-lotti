@@ -271,3 +271,14 @@ def test_named_card_takes_rarity_without_double_count():
     descr = [d for d, _ in v.lines]
     assert descr[0].startswith("Umbreon Vmax") and not any(d.startswith(("VMAX", "Alt Art")) for d in descr)
     assert v.value == pytest.approx(96 + 49 * 0.02, abs=0.01)   # 120×0,8 batte i 20 € dell'alt art
+
+
+def test_dark_magician_is_not_magic_the_gathering():
+    assert parse("Lotto 100 carte yugioh Dark Magician Girl", "yugioh").other_game is None
+    assert parse("Lotto 100 carte yugioh e magic", "yugioh").other_game
+
+
+def test_preview_header():
+    lst = Listing(title="lotto 10 carte pokemon", price=50, game="pokemon")
+    v = evaluate(parse(lst.title, "pokemon"), lst, CFG)
+    assert format_message(lst, v, preview=True).startswith("⚪ Anteprima")

@@ -17,6 +17,10 @@ from .valuation import is_deal
 
 def cmd_analyze(a, cfg):
     matchers = m.build_matchers(cfg, allow_network=not a.offline)
+    mt = matchers.get(a.game)
+    n_names = sum(len(v) for v in mt.by_first.values()) if mt else 0
+    print(f"Prezzi di riferimento {a.game}: {n_names} nomi di carte da almeno "
+          f"{cfg.get('named_cards', {}).get('min_price_eur', 2)} €")
     lst, v = m.analyze(a.title, a.game, a.price, a.shipping, cfg, matchers.get(a.game),
                        auction=a.auction, seller_feedback=a.feedback)
     print(f"Titolo: {a.title}")
@@ -32,7 +36,7 @@ def cmd_analyze(a, cfg):
     deal = is_deal(v, cfg)
     print("Esito: " + ("OCCASIONE, verrebbe notificata" if deal else "non notificata (sotto le soglie)"))
     if a.show_message or a.send:
-        msg = format_message(lst, v)
+        msg = format_message(lst, v, preview=not deal)
         if a.send:
             ok = Telegram().send(msg, game=a.game)
             print("Inviato su Telegram" if ok else "Invio su Telegram non riuscito")
