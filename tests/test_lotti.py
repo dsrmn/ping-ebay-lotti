@@ -281,4 +281,4 @@ def test_dark_magician_is_not_magic_the_gathering():
 def test_preview_header():
     lst = Listing(title="lotto 10 carte pokemon", price=50, game="pokemon")
     v = evaluate(parse(lst.title, "pokemon"), lst, CFG)
-    assert format_message(lst, v, preview=True).startswith("⚪ Anteprima")
+    assert format_message(lst, v, preview=True).startswith("<b>⚪ Anteprima")
