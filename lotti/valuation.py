@@ -55,6 +55,10 @@ class Valuation:
         return next(lbl for th, lbl in CONF_LABEL if self.confidence >= th)
 
 
+def _e(x):
+    return f"{x:.2f}".replace(".", ",")
+
+
 def _fmt_n(n):
     return f"{n:,}".replace(",", ".")
 
@@ -100,7 +104,7 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
                     name = f"{name} {LABELS[game].get(best, best).lower()}"
             named_value += unit * qty
             named_qty += qty
-            v.lines.append((f"{qty}× {name.title()} ({unit:.2f} €)" if qty > 1 else f"{name.title()} ({unit:.2f} €)",
+            v.lines.append((f"{qty}× {name.title()} ({_e(unit)} €)" if qty > 1 else f"{name.title()} ({_e(unit)} €)",
                             unit * qty))
             key = suffix_key
             if key in generic:
@@ -125,7 +129,7 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
             qty = min(qty, max(count - hit_qty - named_qty, 0))
         unit = hit_vals.get(key, 0)
         if qty and unit:
-            v.lines.append((f"{_fmt_n(qty)}× {LABELS[game].get(key, key)} ({unit * qty:.2f} €)", unit * qty))
+            v.lines.append((f"{_fmt_n(qty)}× {LABELS[game].get(key, key)} ({_e(unit * qty)} €)", unit * qty))
         hit_qty += qty
 
     # rarità nominate senza quantità: contano come UNA carta, e abbassano l'affidabilità
@@ -142,7 +146,7 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
     if count:
         rest = max(count - hit_qty - named_qty, 0)
         if rest:
-            v.lines.append((f"{_fmt_n(rest)} {'vintage' if p.vintage else 'comuni'} ({rest * bulk_unit:.2f} €)",
+            v.lines.append((f"{_fmt_n(rest)} {'vintage' if p.vintage else 'comuni'} ({_e(rest * bulk_unit)} €)",
                             rest * bulk_unit))
         v.count = count
     value = sum(e for _, e in v.lines)
