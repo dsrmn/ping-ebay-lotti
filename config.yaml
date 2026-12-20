@@ -1,0 +1,97 @@
+# Impostazioni di ping-ebay-lotti. Tutti i valori in euro.
+
+games:
+  pokemon:
+    enabled: true
+    query: "pokemon"          # parola cercata su eBay
+  yugioh:
+    enabled: true
+    query: "yugioh"
+
+# Siti eBay e categoria "GCC: lotti misti"
+marketplaces:
+  - { id: EBAY_IT, category_id: "183455" }
+  - { id: EBAY_DE, category_id: "183455" }
+  - { id: EBAY_FR, category_id: "183455" }
+  - { id: EBAY_ES, category_id: "183455" }
+
+search:
+  limit: 200                  # annunci per ricerca (massimo eBay: 200)
+  max_price_eur: 400          # prezzo massimo del lotto
+  buy_it_now: true
+  auctions:
+    enabled: true
+    max_hours_left: 12        # solo aste che chiudono entro 12 ore
+  max_api_calls_per_run: 40
+
+notify:
+  min_profit_eur: 15          # utile netto minimo
+  min_ratio: 1.6              # valore stimato / costo totale
+  min_confidence: 0.5         # 0,5 = affidabilità almeno "media"
+  renotify_drop_pct: 15       # avviso "Ribasso" se il prezzo scende di tanto
+  max_messages_per_run: 15
+
+fees:
+  cardmarket_pct: 5           # commissione Cardmarket sulla rivendita
+
+# Valore prudente di UNA carta per tipo (rivendita su Cardmarket)
+values:
+  pokemon:
+    bulk: 0.02                # carta comune moderna
+    bulk_vintage: 0.25        # carta comune WOTC / anni '90-2000
+    hits:
+      sir: 15
+      alt_art: 20
+      ir: 3
+      secret: 4
+      full_art: 4
+      trainer_gallery: 1
+      vmax: 2
+      vstar: 1.5
+      gx: 1.5
+      ex: 1
+      v: 0.5
+      radiant: 0.8
+      shiny: 1
+      first_ed: 5
+      graded: 15
+      ultra_rare: 2
+      reverse: 0.05
+      holo: 0.2
+      promo: 0.3
+      rare: 0.1
+  yugioh:
+    bulk: 0.01
+    bulk_vintage: 0.08
+    hits:
+      starlight: 30
+      ghost: 15
+      collectors: 3
+      qcsr: 4
+      ultimate: 3
+      prismatic: 2
+      platinum: 1.5
+      gold: 0.5
+      secret: 1
+      ultra: 0.3
+      super: 0.1
+      first_ed: 0
+      graded: 15
+      holo: 0.2
+      rare: 0.03
+
+# Riduzioni del valore
+multipliers:
+  japanese: 0.75
+  korean: 0.5
+  chinese: 0.4
+  damaged: 0.6
+
+named_cards:
+  condition_factor: 0.8       # le carte nominate valgono l'80% del prezzo di riferimento
+  min_price_eur: 2            # nomi sotto questo prezzo non contano
+  max_per_title: 6
+
+exclude_sellers: []
+exclude_words: []
+extra_keywords: {}            # es. { "charizard": 8 }  → euro per ogni menzione

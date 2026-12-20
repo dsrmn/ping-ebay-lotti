@@ -1,0 +1,52 @@
+name: Prova un titolo
+
+# Valuta il titolo di un annuncio senza bisogno delle chiavi eBay.
+# Actions -> "Prova un titolo" -> Run workflow, poi apri il log del passo "Valuta".
+on:
+  workflow_dispatch:
+    inputs:
+      titolo:
+        description: "Titolo dell'annuncio (copialo da eBay, Vinted, Subito...)"
+        required: true
+      gioco:
+        description: "Gioco"
+        type: choice
+        options: [pokemon, yugioh]
+        default: pokemon
+      prezzo:
+        description: "Prezzo in euro (es. 35 o 35,50)"
+        required: true
+      spedizione:
+        description: "Spedizione in euro"
+        default: "0"
+      invia:
+        description: "Manda il risultato anche su Telegram (serve TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID)"
+        type: boolean
+        default: false
+
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Valuta
+        env:
+          TITOLO: ${{ inputs.titolo }}
+          GIOCO: ${{ inputs.gioco }}
+          PREZZO: ${{ inputs.prezzo }}
+          SPEDIZIONE: ${{ inputs.spedizione }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_CHAT_ID_POKEMON: ${{ secrets.TELEGRAM_CHAT_ID_POKEMON }}
+          TELEGRAM_CHAT_ID_YUGIOH: ${{ secrets.TELEGRAM_CHAT_ID_YUGIOH }}
+        run: |
+          PREZZO="${PREZZO/,/.}"; SPEDIZIONE="${SPEDIZIONE/,/.}"
+          EXTRA="--show-message"
+          if [ "${{ inputs.invia }}" = "true" ]; then EXTRA="--send"; fi
+          python -m lotti analyze "$TITOLO" --game "$GIOCO" --price "$PREZZO" --shipping "$SPEDIZIONE" $EXTRA

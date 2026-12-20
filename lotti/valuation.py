@@ -1,0 +1,201 @@
+"""Valore stimato, utile netto e affidabilità di un lotto."""
+import re
+from dataclasses import dataclass, field
+
+from .parser import Parsed
+
+LABELS = {
+    "pokemon": {"sir": "Special Illustration", "alt_art": "Alt Art", "ir": "Illustration Rare",
+                "secret": "Secret/Gold", "full_art": "Full Art", "trainer_gallery": "Trainer Gallery",
+                "vmax": "VMAX", "vstar": "VSTAR", "gx": "GX", "ex": "EX/ex", "v": "V", "radiant": "Radiosa",
+                "shiny": "Shiny", "first_ed": "Prima edizione", "graded": "Gradata", "ultra_rare": "Ultra Rare",
+                "reverse": "Reverse", "holo": "Holo", "promo": "Promo", "rare": "Rara"},
+    "yugioh": {"starlight": "Starlight", "ghost": "Ghost", "collectors": "Collector's", "qcsr": "Quarter Century",
+               "ultimate": "Ultimate", "prismatic": "Prismatic", "platinum": "Platinum", "gold": "Gold",
+               "secret": "Secret", "ultra": "Ultra", "super": "Super", "first_ed": "1ª edizione",
+               "graded": "Gradata", "holo": "Holo", "rare": "Rara"},
+}
+CONF_LABEL = [(0.7, "alta"), (0.5, "media"), (0.0, "bassa")]
+NAME_SUFFIX = {"vmax": "vmax", "vstar": "vstar", "gx": "gx", "ex": "ex", "v": "v"}
+
+
+@dataclass
+class Listing:
+    title: str
+    price: float
+    shipping: float | None = 0.0      # None = non indicata
+    game: str = "pokemon"
+    auction: bool = False
+    bids: int = 0
+    hours_left: float | None = None
+    seller: str = ""
+    seller_feedback: int | None = None
+    seller_pct: float | None = None
+    country: str = ""
+    marketplace: str = "EBAY_IT"
+    url: str = ""
+    image: str = ""
+    item_id: str = ""
+
+
+@dataclass
+class Valuation:
+    value: float = 0.0
+    cost: float = 0.0
+    profit: float = 0.0
+    ratio: float = 0.0
+    confidence: float = 1.0
+    excluded: str | None = None        # motivo per cui il lotto non è valutabile
+    lines: list = field(default_factory=list)   # (descrizione, euro)
+    notes: list = field(default_factory=list)   # perché l'affidabilità scende
+    count: int | None = None
+
+    @property
+    def confidence_label(self):
+        return next(lbl for th, lbl in CONF_LABEL if self.confidence >= th)
+
+
+def _fmt_n(n):
+    return f"{n:,}".replace(",", ".")
+
+
+def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
+    v = Valuation()
+    game = p.game
+    vals = cfg["values"][game]
+    hit_vals = vals["hits"]
+    v.cost = round(lst.price + (lst.shipping or 0), 2)
+
+    # --- esclusioni ---------------------------------------------------------------
+    for reason, hit in (("falsi o proxy", p.fake), ("codici digitali", p.digital),
+                        ("accessori o contenitori", p.empty), ("mystery box / 'fino a'", p.mystery),
+                        ("prodotto sigillato (non valutabile dal titolo)", p.sealed)):
+        if hit:
+            v.excluded = reason
+            return v
+    words = [w.lower() for w in cfg.get("exclude_words", [])]
+    if any(w and w in p.norm for w in words):
+        v.excluded = "parola esclusa"
+        return v
+    if lst.seller and lst.seller.lower() in [s.lower() for s in cfg.get("exclude_sellers", [])]:
+        v.excluded = "venditore escluso"
+        return v
+
+    # --- carte nominate -----------------------------------------------------------
+    hits = dict(p.hits)
+    generic = list(p.generic_hits)
+    named_value, named_qty = 0.0, 0
+    nc = cfg.get("named_cards", {})
+    if matcher:
+        for name, price, qty in matcher.find(p.norm, nc.get("max_per_title", 6)):
+            unit = round(price * nc.get("condition_factor", 0.8), 2)
+            suffix_key = NAME_SUFFIX.get(name.split()[-1])
+            # "Umbreon VMAX alt art": la rarità senza quantità descrive la carta nominata,
+            # quindi vale almeno quanto quella rarità e non si conta una seconda volta
+            best = max((k for k in generic if hit_vals.get(k, 0) >= 1), key=lambda k: hit_vals[k], default=None)
+            if best:
+                generic.remove(best)
+                if hit_vals[best] > unit:
+                    unit = float(hit_vals[best])
+                    name = f"{name} {LABELS[game].get(best, best).lower()}"
+            named_value += unit * qty
+            named_qty += qty
+            v.lines.append((f"{qty}× {name.title()} ({unit:.2f} €)" if qty > 1 else f"{name.title()} ({unit:.2f} €)",
+                            unit * qty))
+            key = suffix_key
+            if key in generic:
+                generic.remove(key)
+            elif key in hits:
+                hits[key] = max(0, hits[key] - qty)
+    for word, euro in (cfg.get("extra_keywords") or {}).items():
+        n = len(re.findall(r"\b" + re.escape(word.lower()) + r"\b", p.norm))
+        if n:
+            named_value += euro * n
+            v.lines.append((f"'{word}' ×{n}", euro * n))
+
+    # --- carte di valore con quantità -----------------------------------------------
+    count = p.count
+    if p.only and count:
+        hits[p.only] = count       # "solo EX": tutte le carte sono ex
+    hit_qty = 0
+    for key, qty in sorted(hits.items(), key=lambda kv: -hit_vals.get(kv[0], 0) * kv[1]):
+        if qty <= 0:
+            continue
+        if count:
+            qty = min(qty, max(count - hit_qty - named_qty, 0))
+        unit = hit_vals.get(key, 0)
+        if qty and unit:
+            v.lines.append((f"{_fmt_n(qty)}× {LABELS[game].get(key, key)} ({unit * qty:.2f} €)", unit * qty))
+        hit_qty += qty
+
+    # rarità nominate senza quantità: contano come UNA carta, e abbassano l'affidabilità
+    for key in generic:
+        unit = hit_vals.get(key, 0)
+        if unit >= 0.5:
+            v.lines.append((f"{LABELS[game].get(key, key)} (quantità non indicata, conto 1)", unit))
+            hit_qty += 1
+    if any(hit_vals.get(k, 0) >= 0.5 for k in generic):
+        v.notes.append("rarità senza quantità")
+
+    # --- il resto è "bulk" -----------------------------------------------------------
+    bulk_unit = vals["bulk_vintage"] if p.vintage else vals["bulk"]
+    if count:
+        rest = max(count - hit_qty - named_qty, 0)
+        if rest:
+            v.lines.append((f"{_fmt_n(rest)} {'vintage' if p.vintage else 'comuni'} ({rest * bulk_unit:.2f} €)",
+                            rest * bulk_unit))
+        v.count = count
+    value = sum(e for _, e in v.lines)
+
+    # --- moltiplicatori ----------------------------------------------------------------
+    mult = cfg.get("multipliers", {})
+    if p.language:
+        value *= mult.get(p.language, 1)
+        v.notes.append({"japanese": "carte giapponesi", "korean": "carte coreane",
+                        "chinese": "carte cinesi"}[p.language])
+    if p.damaged:
+        value *= mult.get("damaged", 0.6)
+        v.notes.append("carte rovinate")
+    v.value = round(value, 2)
+
+    # --- affidabilità ------------------------------------------------------------------
+    c = 1.0
+    if not count:
+        c -= 0.25
+        v.notes.append("numero di carte non indicato")
+    if p.count_approx:
+        c -= 0.05
+    if generic and any(hit_vals.get(k, 0) >= 0.5 for k in generic):
+        c -= 0.2
+    if p.keyword_count >= 6:
+        c -= 0.2
+        v.notes.append("titolo pieno di parole chiave")
+    if lst.auction:
+        c -= 0.1
+        v.notes.append("asta: il prezzo salirà")
+    if lst.shipping is None:
+        c -= 0.1
+        v.notes.append("spedizione non indicata")
+    if lst.seller_feedback is not None and lst.seller_feedback < 10:
+        c -= 0.15
+        v.notes.append("venditore con pochi feedback")
+    if p.other_game:
+        c -= 0.1
+        v.notes.append("lotto misto con altri giochi")
+    if value and named_value / value > 0.7:
+        c -= 0.1
+        v.notes.append("valore quasi tutto da nomi di carte")
+    if not hits and not named_value and not p.only:
+        c -= 0.15
+    v.confidence = round(max(c, 0.0), 2)
+
+    fee = cfg["fees"]["cardmarket_pct"] / 100
+    v.profit = round(v.value * (1 - fee) - v.cost, 2)
+    v.ratio = round(v.value / v.cost, 2) if v.cost > 0 else 0
+    return v
+
+
+def is_deal(v: Valuation, cfg: dict) -> bool:
+    n = cfg["notify"]
+    return (not v.excluded and v.profit >= n["min_profit_eur"] and v.ratio >= n["min_ratio"]
+            and v.confidence >= n["min_confidence"])

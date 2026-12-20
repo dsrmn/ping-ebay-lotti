@@ -1,0 +1,118 @@
+"""eBay Browse API: token dell'applicazione e ricerca delle inserzioni.
+
+Documentazione: https://developer.ebay.com/api-docs/buy/browse/resources/item_summary/methods/search
+"""
+import base64
+import os
+import time
+from datetime import datetime, timedelta, timezone
+
+import requests
+
+from .valuation import Listing
+
+TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token"
+SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
+SCOPE = "https://api.ebay.com/oauth/api_scope"
+COUNTRY = {"EBAY_IT": "IT", "EBAY_DE": "DE", "EBAY_FR": "FR", "EBAY_ES": "ES", "EBAY_GB": "GB",
+           "EBAY_AT": "AT", "EBAY_BE": "BE", "EBAY_NL": "NL"}
+
+
+class EbayError(Exception):
+    def __init__(self, status, text):
+        super().__init__(f"eBay {status}: {text[:300]}")
+        self.status = status
+
+
+class Ebay:
+    def __init__(self, client_id=None, client_secret=None, postal_code=None, session=None):
+        self.client_id = client_id or os.environ.get("EBAY_CLIENT_ID")
+        self.client_secret = client_secret or os.environ.get("EBAY_CLIENT_SECRET")
+        self.postal_code = postal_code or os.environ.get("DELIVERY_POSTAL_CODE")
+        self.s = session or requests.Session()
+        self._token, self._token_exp = None, 0
+        self.calls = 0
+
+    def token(self):
+        if self._token and time.time() < self._token_exp - 60:
+            return self._token
+        if not self.client_id or not self.client_secret:
+            raise EbayError(0, "EBAY_CLIENT_ID / EBAY_CLIENT_SECRET mancanti")
+        auth = base64.b64encode(f"{self.client_id}:{self.client_secret}".encode()).decode()
+        r = self.s.post(TOKEN_URL, headers={"Authorization": f"Basic {auth}",
+                                            "Content-Type": "application/x-www-form-urlencoded"},
+                        data={"grant_type": "client_credentials", "scope": SCOPE}, timeout=30)
+        if not r.ok:
+            raise EbayError(r.status_code, r.text)
+        d = r.json()
+        self._token, self._token_exp = d["access_token"], time.time() + int(d.get("expires_in", 7200))
+        return self._token
+
+    def search(self, marketplace, category_id, query, *, auction=False, limit=200, max_price=None,
+               max_hours_left=12):
+        """Inserzioni più recenti (Compralo Subito) o in scadenza (aste), come dict eBay."""
+        filters = ["buyingOptions:{AUCTION}" if auction else "buyingOptions:{FIXED_PRICE}"]
+        if max_price:
+            filters.append(f"price:[..{max_price}],priceCurrency:EUR")
+        if auction:
+            end = (datetime.now(timezone.utc) + timedelta(hours=max_hours_left)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+            filters.append(f"itemEndDate:[..{end}]")
+        params = {"q": query, "category_ids": category_id, "limit": min(limit, 200),
+                  "sort": "endingSoonest" if auction else "newlyListed", "filter": ",".join(filters)}
+        ctx = f"contextualLocation=country={COUNTRY.get(marketplace, 'IT')}"
+        if self.postal_code:
+            ctx += f",zip={self.postal_code}"
+        headers = {"Authorization": f"Bearer {self.token()}", "X-EBAY-C-MARKETPLACE-ID": marketplace,
+                   "X-EBAY-C-ENDUSERCTX": ctx, "Accept-Language": "it-IT"}
+        self.calls += 1
+        r = self.s.get(SEARCH_URL, params=params, headers=headers, timeout=30)
+        if not r.ok:
+            raise EbayError(r.status_code, r.text)
+        return r.json().get("itemSummaries", []) or []
+
+
+def _money(obj):
+    try:
+        return float(obj.get("value")) if obj else None
+    except (TypeError, ValueError):
+        return None
+
+
+def to_listing(item: dict, game: str, marketplace: str) -> Listing | None:
+    """Converte un risultato eBay in Listing (None se non in euro o senza prezzo)."""
+    auction = "AUCTION" in (item.get("buyingOptions") or []) and "FIXED_PRICE" not in (item.get("buyingOptions") or [])
+    price_obj = item.get("currentBidPrice") if auction and item.get("currentBidPrice") else item.get("price")
+    if not price_obj or price_obj.get("currency") != "EUR":
+        return None
+    price = _money(price_obj)
+    if price is None:
+        return None
+    shipping = None
+    for opt in item.get("shippingOptions") or []:
+        cost = opt.get("shippingCost")
+        if cost and cost.get("currency") == "EUR":
+            val = _money(cost)
+            if val is not None:
+                shipping = val if shipping is None else min(shipping, val)
+        elif opt.get("shippingCostType") == "FREE":
+            shipping = 0.0
+    hours_left = None
+    if item.get("itemEndDate"):
+        try:
+            end = datetime.fromisoformat(item["itemEndDate"].replace("Z", "+00:00"))
+            hours_left = max((end - datetime.now(timezone.utc)).total_seconds() / 3600, 0)
+        except ValueError:
+            pass
+    seller = item.get("seller") or {}
+    try:
+        pct = float(seller.get("feedbackPercentage")) if seller.get("feedbackPercentage") else None
+    except (TypeError, ValueError):
+        pct = None
+    return Listing(
+        title=item.get("title", ""), price=price, shipping=shipping, game=game, auction=auction,
+        bids=int(item.get("bidCount") or 0), hours_left=hours_left,
+        seller=seller.get("username", ""), seller_feedback=seller.get("feedbackScore"), seller_pct=pct,
+        country=(item.get("itemLocation") or {}).get("country", ""), marketplace=marketplace,
+        url=item.get("itemWebUrl", ""), image=(item.get("image") or {}).get("imageUrl", ""),
+        item_id=item.get("itemId", ""),
+    )

@@ -1,0 +1,129 @@
+# ping-ebay-lotti
+
+Bot che controlla i **lotti di carte Pokémon e Yu-Gi-Oh!** su eBay (Italia, Germania, Francia,
+Spagna), stima quanto valgono rivendendo le carte su Cardmarket e manda su **Telegram** solo quelli
+con un utile netto stimato interessante. Progetto separato da `ping-carte` e `ping-pokemon`:
+repository, bot Telegram e secret propri.
+
+> La stima si basa **solo sul titolo**. È un filtro per trovare i lotti da guardare, non una perizia:
+> apri sempre l'inserzione e guarda le foto prima di comprare.
+
+## Provarlo subito, senza chiavi eBay
+
+**Actions → Prova un titolo → Run workflow**: incolla il titolo di un annuncio (eBay, Vinted, Subito…),
+prezzo e spedizione. Nel log del passo *Valuta* trovi la stima e il messaggio che arriverebbe su
+Telegram. Con l'opzione *invia* (e i secret Telegram impostati) il messaggio arriva davvero.
+
+Da computer: `pip install -r requirements.txt` e poi
+
+```bash
+python -m lotti analyze "Lotto 500 carte pokemon con 20 ex e 10 full art" --price 30 --shipping 5 --show-message
+```
+
+## Come ragiona
+
+Per ogni inserzione nella categoria eBay "GCC: lotti misti" (183455):
+
+1. **Legge il titolo** (italiano, inglese, tedesco, francese, spagnolo):
+   - quante carte ci sono (`Lotto 500 carte`, `Konvolut 200x Karten`, `Lot of 50 cards`, `200+ card lot`);
+   - le carte di valore con la quantità (`20 ex`, `3x Ghost Rare`, `10 full art`, `solo EX` = tutte ex);
+   - i **nomi di carte specifiche** con il prezzo Cardmarket:
+     - Pokémon: dai prezzi che `ping-pokemon` scarica ogni giorno (solo nomi "premium": ex, GX, V, VMAX,
+       VSTAR…), 25° percentile tra le versioni, cioè vicino alla versione economica;
+     - Yu-Gi-Oh!: da **YGOPRODeck**, nomi inglesi e italiani, prezzo della versione più economica;
+     - se il titolo dice anche la rarità ("Umbreon VMAX alt art"), la carta vale almeno quanto quella rarità;
+   - i segnali di rischio: falsi/proxy/orica/gold metal, codici digitali, accessori vuoti, mystery box,
+     "fino a…", carte rovinate, lingua (giapponese ×0,75, coreano ×0,5, cinese ×0,4), lotti con altri
+     giochi, prodotti sigillati (non valutabili dal titolo, scartati).
+2. **Stima il valore**: carte di valore × valore unitario + carte restanti × valore "bulk"
+   (0,02 € Pokémon moderni, 0,25 € Pokémon WOTC/vintage, 0,01 € Yu-Gi-Oh!, 0,08 € Yu-Gi-Oh! vintage).
+   Valori prudenti, modificabili in `config.yaml`.
+3. **Utile netto** = valore × (1 − 5% commissione Cardmarket) − prezzo − spedizione.
+4. **Affidabilità** (alta / media / bassa): scende se manca il numero di carte, se le rarità non hanno
+   quantità, se il titolo è pieno di parole chiave, se è un'asta, se la spedizione non è indicata, se il
+   venditore ha pochi feedback, se il valore viene quasi tutto da nomi di carte.
+5. **Notifica** se utile ≥ 15 €, valore/costo ≥ 1,6 e affidabilità almeno media. Ogni lotto arriva una
+   volta; se il prezzo scende del 15% arriva un avviso "Ribasso".
+
+Esempio:
+
+```
+🟢 Occasione Pokémon · eBay.it · Compralo Subito
+Collezione 1500 carte pokemon con 40 ex 15 full art 5 alt art
+💶 90,00 € + sped. 5,00 € = 95,00 €
+📈 Valore stimato 228,80 € → utile netto ≈ 122,36 € (×2,4)
+🎯 Affidabilità stima: alta
+🃏 1.500 carte · 5× Alt Art (100,00 €) · 15× Full Art (60,00 €) · 40× EX/ex (40,00 €) · 1.440 comuni (28,80 €)
+⭐ Venditore 99,8% (1.234) · spedisce da IT
+🔗 Apri su eBay
+```
+
+## Installazione
+
+1. **Repository**: pubblico (i minuti di GitHub Actions sono gratis e illimitati; nel codice non ci sono
+   segreti e lo stato contiene solo impronte anonime degli annunci).
+2. **Chiavi eBay** (gratuite): registrati su <https://developer.ebay.com> (approvazione in circa un
+   giorno lavorativo), poi **Application Keys** → keyset **Production**: *App ID* → `EBAY_CLIENT_ID`,
+   *Cert ID* → `EBAY_CLIENT_SECRET`. Per attivare il keyset: **Alerts & Notifications** → Production →
+   **Marketplace Account Deletion** → esenzione, motivo *I do not persist eBay data* (vero: il bot salva
+   solo un'impronta anonima dell'id annuncio).
+3. **Bot Telegram**: @BotFather → `/newbot` → token. Scrivi un messaggio al bot, apri
+   `https://api.telegram.org/bot<TOKEN>/getUpdates` e copia `"chat":{"id": …}`.
+4. **Secret** (Settings → Secrets and variables → Actions):
+
+   | Secret | Obbligatorio | Contenuto |
+   |---|---|---|
+   | `EBAY_CLIENT_ID` | sì | App ID eBay |
+   | `EBAY_CLIENT_SECRET` | sì | Cert ID eBay |
+   | `TELEGRAM_BOT_TOKEN` | sì | token di @BotFather |
+   | `TELEGRAM_CHAT_ID` | sì | chat predefinita |
+   | `TELEGRAM_CHAT_ID_POKEMON` / `_YUGIOH` | no | chat separate per gioco |
+   | `DELIVERY_POSTAL_CODE` | no | il tuo CAP, per spedizioni più precise |
+
+5. **Verifica**: Actions → **Verifica configurazione** → Run workflow. Controlla chiavi, siti, Telegram
+   e fa un giro a secco. L'ultima riga deve dire `Esito: tutto OK`.
+6. **Avvio automatico**: il workflow **Lotti eBay** parte ogni 30 minuti; per non dipendere dal
+   pianificatore di GitHub aggiungi un job su cron-job.org (POST a
+   `https://api.github.com/repos/<utente>/ping-ebay-lotti/actions/workflows/lotti.yml/dispatches`,
+   corpo `{"ref":"main"}`, header `Authorization: Bearer <token>` con permesso Actions: Read and write).
+
+## Regolazioni (`config.yaml`)
+
+| Vuoi… | Cambia |
+|---|---|
+| meno messaggi, solo affari grossi | `min_profit_eur: 30`, `min_ratio: 2` |
+| più messaggi | `min_profit_eur: 10`, `min_ratio: 1.4`, `min_confidence: 0.4` |
+| solo l'Italia | lascia solo `EBAY_IT` in `marketplaces` |
+| ignorare un venditore | `exclude_sellers: ["nome"]` |
+| scartare certe parole | `exclude_words: ["energie", "deck"]` |
+| dare valore a un nome | `extra_keywords: { "charizard": 8 }` |
+| cambiare un valore | `values.pokemon.hits.ex: 1.5` |
+| solo un gioco | `games.yugioh.enabled: false` |
+| niente aste | `search.auctions.enabled: false` |
+
+## Limiti
+
+- **API eBay**: 5.000 chiamate al giorno; un giro ne usa circa 16 (4 siti × 2 giochi × compralo subito
+  e aste). Se la Browse API non è abilitata per il tuo keyset eBay risponde 403: la Verifica lo dice e il
+  bot avvisa su Telegram al massimo ogni 6 ore.
+- **Solo il titolo**: descrizioni e foto non vengono lette. Un lotto ottimo con titolo generico non viene
+  segnalato.
+- **Prezzi**: aggiornati una volta al giorno; se le fonti non rispondono si usa l'ultima copia salvata.
+- **Aste**: il prezzo mostrato è quello attuale e salirà; solo aste che chiudono entro 12 ore.
+
+## Struttura
+
+```
+lotti/
+  __main__.py   comandi: run, check, analyze, refresh
+  main.py       giro completo (ricerca → valutazione → notifica)
+  ebay.py       eBay Browse API (token, ricerca, conversione annunci)
+  parser.py     lettura del titolo
+  rules.py      parole chiave in 5 lingue
+  matcher.py    nomi di carte nel titolo
+  valuation.py  valore, utile, affidabilità, esclusioni
+  notify.py     messaggi Telegram
+  state.py      annunci già notificati (impronte anonime)
+  refdata/      prezzi di riferimento con copia in cache
+tests/          test automatici (python -m pytest)
+```

@@ -1,0 +1,273 @@
+import json
+import os
+import sys
+
+import pytest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+os.chdir(ROOT)
+
+from lotti import main as m  # noqa: E402
+from lotti.ebay import EbayError, to_listing  # noqa: E402
+from lotti.matcher import Matcher  # noqa: E402
+from lotti.notify import format_message  # noqa: E402
+from lotti.parser import normalize, parse, parse_count  # noqa: E402
+from lotti.refdata.prices import build_pokemon, build_yugioh  # noqa: E402
+from lotti.state import State  # noqa: E402
+from lotti.valuation import Listing, evaluate, is_deal  # noqa: E402
+
+CFG = m.load_config(os.path.join(ROOT, "config.yaml"))
+POKE = Matcher({"charizard ex": 40.0, "mew ex": 8.0, "umbreon vmax": 120.0, "pikachu ex": 0.8, "giratina v": 0.4})
+YGO = Matcher({"blue-eyes white dragon": 6.0, "dark magician girl": 12.0, "pot of greed": 0.3})
+
+
+def ev(title, price, ship=0.0, game="pokemon", matcher=None, **kw):
+    lst = Listing(title=title, price=price, shipping=ship, game=game, **kw)
+    return evaluate(parse(title, game), lst, CFG, matcher)
+
+
+# --- conteggio -------------------------------------------------------------------
+@pytest.mark.parametrize("title,count,approx", [
+    ("Lotto 500 carte pokemon", 500, False),
+    ("Konvolut 200x Pokemon Karten", 200, False),
+    ("Lot of 50 cards yugioh", 50, False),
+    ("200+ card lot pokemon", 200, True),
+    ("Collezione 1.500 carte Pokemon", 1500, False),
+    ("Lotto circa 300 carte pokemon", 300, True),
+    ("Lot 1000 cartes pokemon", 1000, False),
+    ("Lote 250 cartas pokemon", 250, False),
+    ("Pokemon carte lotto 2023 nuove", None, False),
+    ("Raccolta carte pokemon", None, False),
+])
+def test_count(title, count, approx):
+    c, a = parse_count(normalize(title))
+    assert c == count
+    if count:
+        assert a == approx
+
+
+# --- rarità ----------------------------------------------------------------------
+def test_hits_with_quantities():
+    p = parse("Collezione 1500 carte pokemon con 40 ex 15 full art 5 alt art", "pokemon")
+    assert p.hits == {"alt_art": 5, "full_art": 15, "ex": 40}
+
+
+def test_generic_and_only():
+    p = parse("Konvolut 200 Pokemon Karten Holo GX V", "pokemon")
+    assert p.hits == {} and set(p.generic_hits) == {"holo", "gx", "v"}
+    assert parse("200+ card lot pokemon solo EX", "pokemon").only == "ex"
+
+
+def test_yugioh_hits():
+    p = parse("Lot of 50 cards Yugioh 3x Ghost Rare 10 secret 1st edition", "yugioh")
+    assert p.hits == {"ghost": 3, "secret": 10} and "first_ed" in p.generic_hits
+
+
+def test_total_is_not_a_hit_quantity():
+    p = parse("Lotto 500 carte holo pokemon", "pokemon")
+    assert p.hits == {} and p.generic_hits == ["holo"]
+
+
+# --- esclusioni e segnali ----------------------------------------------------------
+@pytest.mark.parametrize("title,reason", [
+    ("Lotto 50 carte pokemon proxy gold metal", "falsi"),
+    ("100 codici online pokemon tcg live", "codici"),
+    ("Raccoglitore vuoto pokemon 9 tasche", "accessori"),
+    ("Mystery box pokemon fino a 10 ex garantite", "mystery"),
+    ("Pokemon Booster Box Evoluzioni Prismatiche sigillato", "sigillato"),
+    ("Pokemon Display 36 buste Scarlatto e Violetto", "sigillato"),
+])
+def test_exclusions(title, reason):
+    v = ev(title, 20)
+    assert v.excluded and reason in v.excluded
+
+
+def test_language_and_damage_multipliers():
+    base = ev("Lotto 1000 carte pokemon con 20 ex", 5).value
+    jp = ev("Lotto 1000 carte pokemon giapponesi con 20 ex", 5).value
+    worn = ev("Lotto 1000 carte pokemon rovinate con 20 ex", 5).value
+    assert jp == pytest.approx(base * 0.75, abs=0.02) and worn == pytest.approx(base * 0.6, abs=0.02)
+
+
+def test_vintage_bulk():
+    modern = ev("Lotto 500 carte pokemon", 5).value
+    vintage = ev("Lotto 500 carte pokemon set base wotc", 5).value
+    assert modern == 10.0 and vintage == 125.0
+
+
+# --- valore, utile, affidabilità -----------------------------------------------------
+def test_readme_example():
+    v = ev("Collezione 1500 carte pokemon con 40 ex 15 full art 5 alt art", 90, 5)
+    # 5×20 + 15×4 + 40×1 + 1440×0,02 = 228,80
+    assert v.value == 228.8 and v.cost == 95
+    assert v.profit == round(228.8 * 0.95 - 95, 2) and v.confidence_label == "alta"
+    assert is_deal(v, CFG)
+
+
+def test_no_count_lowers_confidence():
+    v = ev("Carte pokemon holo gx v", 10)
+    assert v.confidence < 0.5 and not is_deal(v, CFG)
+
+
+def test_hits_capped_by_count():
+    v = ev("Lotto 10 carte pokemon 40 ex", 5)
+    assert sum(e for _, e in v.lines) == pytest.approx(10 * 1.0)
+
+
+def test_auction_and_new_seller_lower_confidence():
+    a = ev("Lotto 1500 carte pokemon con 40 ex", 20, 5, auction=True, seller_feedback=3)
+    assert "asta: il prezzo salirà" in a.notes and "venditore con pochi feedback" in a.notes
+    assert a.confidence == pytest.approx(0.75)
+
+
+def test_shipping_unknown():
+    v = ev("Lotto 500 carte pokemon con 10 ex", 10, None)
+    assert v.cost == 10 and "spedizione non indicata" in v.notes
+
+
+# --- carte nominate ---------------------------------------------------------------
+def test_named_cards_pokemon():
+    v = ev("Lotto 100 carte pokemon con Charizard ex e Umbreon VMAX", 30, 5, matcher=POKE)
+    names = [d for d, _ in v.lines]
+    assert any("Charizard Ex" in d for d in names) and any("Umbreon Vmax" in d for d in names)
+    # 40×0,8 + 120×0,8 + 98 comuni × 0,02 ; la parola "ex" non viene contata due volte
+    assert v.value == pytest.approx(32 + 96 + 98 * 0.02, abs=0.01)
+    assert "valore quasi tutto da nomi di carte" in v.notes
+
+
+def test_cheap_names_ignored():
+    v = ev("Lotto 100 carte pokemon Pikachu ex Giratina V", 5, matcher=POKE)
+    assert not any("Pikachu" in d for d, _ in v.lines)
+
+
+def test_named_quantity():
+    v = ev("Lotto 60 carte yugioh 3x Blue-Eyes White Dragon", 5, game="yugioh", matcher=YGO)
+    assert any(d.startswith("3× Blue-Eyes") for d, _ in v.lines)
+
+
+def test_extra_keywords():
+    cfg = dict(CFG, extra_keywords={"charizard": 8})
+    lst = Listing(title="lotto 100 carte pokemon charizard", price=5, game="pokemon")
+    v = evaluate(parse(lst.title, "pokemon"), lst, cfg)
+    assert any("'charizard'" in d for d, _ in v.lines)
+
+
+# --- prezzi di riferimento ----------------------------------------------------------
+def test_build_pokemon_quantile_and_premium_only():
+    idx = {"expansions": {"1": {"blueprints": {"1": {"name": "Charizard ex"}, "2": {"name": "Charizard ex"},
+                                                "3": {"name": "Charizard ex"}, "4": {"name": "Charizard ex"},
+                                                "5": {"name": "Pikachu"}}}}}
+    pr = {"cards": {"1": {"low": 3}, "2": {"low": 5}, "3": {"low": 40}, "4": {"low": 120}, "5": {"low": 50}}}
+    out = build_pokemon(idx, pr)
+    assert "pikachu" not in out and 3 < out["charizard ex"] < 40
+
+
+def test_build_yugioh_min_and_italian_names():
+    en = [{"id": 1, "name": "Dark Magician", "card_prices": [{"cardmarket_price": "0.50"}]},
+          {"id": 2, "name": "Blue-Eyes White Dragon", "card_prices": [{"cardmarket_price": "6.00"}]}]
+    it = [{"id": 2, "name": "Drago Bianco Occhi Blu"}]
+    out = build_yugioh(en, it)
+    assert out["blue-eyes white dragon"] == 6.0 and out["drago bianco occhi blu"] == 6.0
+
+
+# --- eBay ---------------------------------------------------------------------------
+ITEM = {"itemId": "v1|123|0", "title": "Lotto 1500 carte pokemon con 40 ex 15 full art 5 alt art",
+        "price": {"value": "90.00", "currency": "EUR"}, "buyingOptions": ["FIXED_PRICE"],
+        "shippingOptions": [{"shippingCostType": "FIXED", "shippingCost": {"value": "5.00", "currency": "EUR"}}],
+        "seller": {"username": "mario", "feedbackPercentage": "99.8", "feedbackScore": 1234},
+        "itemLocation": {"country": "IT"}, "itemWebUrl": "https://www.ebay.it/itm/123",
+        "image": {"imageUrl": "https://i.ebayimg.com/x.jpg"}}
+
+
+def test_to_listing():
+    lst = to_listing(ITEM, "pokemon", "EBAY_IT")
+    assert lst.price == 90 and lst.shipping == 5 and lst.seller_feedback == 1234 and not lst.auction
+    usd = dict(ITEM, price={"value": "90", "currency": "USD"})
+    assert to_listing(usd, "pokemon", "EBAY_IT") is None
+    auc = dict(ITEM, buyingOptions=["AUCTION"], currentBidPrice={"value": "12.50", "currency": "EUR"}, bidCount=3)
+    a = to_listing(auc, "pokemon", "EBAY_IT")
+    assert a.auction and a.price == 12.5 and a.bids == 3
+
+
+def test_message_format():
+    lst = to_listing(ITEM, "pokemon", "EBAY_IT")
+    v = evaluate(parse(lst.title, "pokemon"), lst, CFG)
+    msg = format_message(lst, v)
+    assert "🟢 Occasione Pokémon" in msg and "eBay.it" in msg and "95,00 €" in msg and "228,80 €" in msg
+    assert "×2,4" in msg and "Apri su eBay" in msg and "1.500 carte" in msg
+
+
+# --- giro completo con eBay e Telegram finti ----------------------------------------
+class FakeEbay:
+    def __init__(self, items=None, error=None):
+        self.items, self.error, self.calls = items or [], error, 0
+
+    def search(self, mp, cat, q, auction=False, **kw):
+        self.calls += 1
+        if self.error:
+            raise self.error
+        return [] if auction or "pokemon" not in q else list(self.items)
+
+
+class FakeTG:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, text, game="default", image=None):
+        self.sent.append(text)
+        return True
+
+
+def test_run_notifies_once_and_drop(tmp_path):
+    st = State(str(tmp_path / "seen.json"))
+    bad = dict(ITEM, itemId="v1|2|0", title="Lotto 50 carte pokemon proxy")
+    tg = FakeTG()
+    stats = m.run(CFG, ebay=FakeEbay([ITEM, bad]), tg=tg, state=st, matchers={})
+    assert stats["sent"] == 1 and stats["excluded"] == 1 and len(tg.sent) == 1
+    # stesso annuncio: niente doppioni (4 siti restituiscono lo stesso id)
+    tg2 = FakeTG()
+    m.run(CFG, ebay=FakeEbay([ITEM]), tg=tg2, state=State(str(tmp_path / "seen.json")), matchers={})
+    assert tg2.sent == []
+    # ribasso del 20%
+    cheaper = dict(ITEM, price={"value": "71.00", "currency": "EUR"})
+    tg3 = FakeTG()
+    m.run(CFG, ebay=FakeEbay([cheaper]), tg=tg3, state=State(str(tmp_path / "seen.json")), matchers={})
+    assert len(tg3.sent) == 1 and "Ribasso" in tg3.sent[0] and "Prima costava 95,00 €" in tg3.sent[0]
+
+
+def test_run_api_error_alert(tmp_path):
+    st = State(str(tmp_path / "seen.json"))
+    tg = FakeTG()
+    stats = m.run(CFG, ebay=FakeEbay(error=EbayError(403, "insufficient permissions")), tg=tg, state=st,
+                  matchers={})
+    assert stats["errors"] > 0 and len(tg.sent) == 1 and "403" in tg.sent[0]
+    tg2 = FakeTG()
+    m.run(CFG, ebay=FakeEbay(error=EbayError(403, "x")), tg=tg2, state=State(str(tmp_path / "seen.json")),
+          matchers={})
+    assert tg2.sent == []           # al massimo un avviso ogni 6 ore
+
+
+def test_state_keeps_only_fingerprints(tmp_path):
+    st = State(str(tmp_path / "seen.json"))
+    st.remember("v1|123|0", 95)
+    st.save()
+    raw = open(tmp_path / "seen.json").read()
+    assert "123" not in raw.replace('"c":9500', "") and json.loads(raw)["seen"]
+
+
+@pytest.mark.parametrize("title,count,vintage", [
+    ("Lotto 2000 carte pokemon comuni", 2000, False),
+    ("Lotto 2000 pokemon cards", 2000, False),
+    ("Lotto carte pokemon set base 1999 150 carte", 150, True),
+])
+def test_year_vs_count(title, count, vintage):
+    p = parse(title, "pokemon")
+    assert p.count == count and p.vintage == vintage
+
+
+def test_named_card_takes_rarity_without_double_count():
+    v = ev("Lotto 50 carte pokemon Umbreon VMAX alt art", 80, 5, matcher=POKE)
+    descr = [d for d, _ in v.lines]
+    assert descr[0].startswith("Umbreon Vmax") and not any(d.startswith(("VMAX", "Alt Art")) for d in descr)
+    assert v.value == pytest.approx(96 + 49 * 0.02, abs=0.01)   # 120×0,8 batte i 20 € dell'alt art
