@@ -359,8 +359,19 @@ def test_single_graded_excluded():
 
 
 def test_single_yugioh_by_set_code():
-    (v, deal), lst = single("Ash Blossom & Joyous Spring MACR-IT036 Secret Rare italiano", 3, 1, game="yugioh")
+    (v, deal), lst = single("Ash Blossom & Joyous Spring MACR-EN036 Secret Rare", 3, 1, game="yugioh", country="US")
     assert lst.single and v.value == pytest.approx(20 * 0.92 * 0.75 * 0.9, abs=0.01)
+    assert v.confidence_label == "media"
+
+
+@pytest.mark.parametrize("title,country", [
+    ("Yu-Gi-Oh! Maestra delle Catene Amazoness RP01-IT097 Italiano", "IT"),
+    ("Carte Yu-Gi-Oh Dragon Blanc aux Yeux Bleus YAP1-JP001 Occasion", "JP"),
+    ("Yu-Gi-Oh! Axträuber TP1-I002 Italienisch", "IT"),
+])
+def test_single_yugioh_non_english_prints_not_valued(title, country):
+    (v, deal), _ = single(title, 30, 5, game="yugioh", country=country)
+    assert v.excluded and not deal
 
 
 @pytest.mark.parametrize("title,country,excluded", [

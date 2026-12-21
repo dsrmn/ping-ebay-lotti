@@ -74,6 +74,12 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
         if not p.set_code:
             v.excluded = "carta non riconosciuta (manca il codice di stampa)"
             return v
+        region = p.set_region or ""
+        if (region and region not in ("EN", "E")) or (not region and lang not in (None, "english")):
+            # il prezzo per stampa viene da TCGplayer (USA): per le edizioni europee e asiatiche
+            # dei vecchi set è completamente diverso, quindi meglio non valutarle
+            v.excluded = "Yu-Gi-Oh!: prezzo per stampa affidabile solo per le carte inglesi"
+            return v
         hit = index.refs.get(p.set_code)
         if hit:
             name, usd, rarity = hit
@@ -95,8 +101,8 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
 
     c = 1.0
     if index.game == "yugioh":
-        c -= 0.15
-        v.notes.append("prezzo da TCGplayer convertito")
+        c -= 0.35
+        v.notes.append("prezzo da TCGplayer (USA) convertito")
     if lst.auction:
         c -= 0.1
         v.notes.append("asta: il prezzo salirà")
