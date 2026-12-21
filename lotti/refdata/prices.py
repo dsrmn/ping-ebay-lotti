@@ -173,7 +173,14 @@ def get_singles(game, allow_network=True):
     """Riferimenti per le carte singole: Pokémon per nome+numero, Yu-Gi-Oh! per codice di stampa."""
     key = "pokemon_singles" if game == "pokemon" else "yugioh_sets"
     get(game, allow_network)            # aggiorna anche questa cache se è vecchia
-    return load_cached(key)[0]
+    refs, _ = load_cached(key)
+    if not refs and allow_network:      # cache dei prezzi presente ma senza questa parte: riscarica
+        try:
+            refresh(game)
+            refs, _ = load_cached(key)
+        except Exception as e:
+            print(f"  ! riferimenti singole {game} non disponibili ({e})")
+    return refs
 
 
 def get(game, allow_network=True):

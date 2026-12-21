@@ -72,7 +72,7 @@ COUNT_PATTERNS = [
 
 
 def parse_count(text: str):
-    for pat in COUNT_PATTERNS:
+    for idx, pat in enumerate(COUNT_PATTERNS):
         for m in re.finditer(pat, text):
             n = _number(m.group(1))
             if n is None or n > 100000:
@@ -80,13 +80,17 @@ def parse_count(text: str):
             # "Start Deck 100", "PSA 10", "126/100": non è il numero di carte
             if re.search(r"(?:/|\b(?:deck|set|psa|bgs|cgc|n\.|no\.|nr\.?|vol\.?|wave))\s*$", text[:m.start(1)]):
                 continue
-            # "lotto 2023" o "set 151": anni e numeri di set non sono quantità
-            if 1990 <= n <= 2030 and not re.search(rules.CARD_WORDS, text[m.end(1):m.end(1) + 22]):
-                continue
+            # un anno ("1999 Pokemon Card", "lotto 2023") non è una quantità, a meno che sia
+            # scritto proprio come "2000 carte" o "lotto 2000 carte"
+            if 1990 <= n <= 2035 and re.fullmatch(r"\d{4}", m.group(1)):
+                follows = re.match(r"\s*\+?\s*x?\s*" + rules.CARD_WORDS + r"\b", text[m.end(1):])
+                plural = follows and not re.match(r"\s*(?:card|carta|karte)\b", text[m.end(1):])
+                if not plural:
+                    continue
             approx = bool(m.group(2)) or bool(re.search(r"(circa|ca\.?|uber|ueber|over|oltre|plus de|mas de)\s*$",
                                                         text[max(0, m.start(1) - 12):m.start(1)]))
-            return n, approx
-    return None, False
+            return n, approx, idx
+    return None, False, None
 
 
 QTY_BLOCKERS = re.compile(r"(?:#|/|\b(?:deck|set|n\.|no\.|nr\.?|psa|bgs|cgc|grade|gem mint|mint|m|sv|swsh|sm|s|ed|edition|serie|wave|vol\.?|pack|box|display|booster|tin))\s*$")
@@ -163,7 +167,7 @@ def detect_game(text: str, default: str) -> str:
 def parse(title: str, game: str) -> Parsed:
     t = normalize(title)
     p = Parsed(title=title, game=game, norm=t)
-    p.count, p.count_approx = parse_count(t)
+    p.count, p.count_approx, source = parse_count(t)
     p.hits, p.generic_hits, p.only, p.keyword_count = parse_hits(t, game, p.count)
     p.fake = _any(rules.FAKE, t)
     p.digital = _any(rules.DIGITAL, t)
@@ -186,10 +190,16 @@ def parse(title: str, game: str) -> Parsed:
         p.set_region = (m.group(2) or "").upper() or None
     p.other_game = _any(rules.OTHER_GAMES[game], t)
     p.vintage = bool(_any(rules.VINTAGE[game], t))
-    has_lot_word = bool(re.search(rules.LOT_WORDS + r"|\bbundle\b|\bbulk\b|\bkonvolut\b|\bsammlung\b", t))
+    # "Legendary Collection" è un set, non un lotto: qui contano solo le parole da lotto vere
+    has_lot_word = bool(re.search(r"\b(?:lotto|lotti|lot|lots|lote|konvolut|bundle|bulk|paket|job ?lot)\b", t))
     if not p.count and not has_lot_word:
         if re.search(r"\b\d{1,3}\s*/\s*\d{2,3}\b", t) or re.search(r"\b[a-z]{2,5}\d?-(?:[a-z]{2})?\d{3}\b", t):
             p.single = "numero di collezione senza parole da lotto"
         elif re.search(r"\b(?:psa|bgs|cgc)\s*\d", t):
             p.single = "carta gradata singola"
+    # "Classic Collection 24 CGC 10": numero preso da "collection", ma è una gradata singola
+    if not p.single and re.search(r"\b(?:psa|bgs|cgc)\s*(?:\d|pristine|gem)", t) and source not in (0, 1) \
+            and (p.count or 0) <= 30:
+        p.single = "carta gradata singola"
+        p.count = None
     return p

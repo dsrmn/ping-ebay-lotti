@@ -41,7 +41,7 @@ def ev(title, price, ship=0.0, game="pokemon", matcher=None, **kw):
     ("Raccolta carte pokemon", None, False),
 ])
 def test_count(title, count, approx):
-    c, a = parse_count(normalize(title))
+    c, a, _ = parse_count(normalize(title))
     assert c == count
     if count:
         assert a == approx
@@ -223,16 +223,16 @@ def test_run_notifies_once_and_drop(tmp_path):
     st = State(str(tmp_path / "seen.json"))
     bad = dict(ITEM, itemId="v1|2|0", title="Lotto 50 carte pokemon proxy")
     tg = FakeTG()
-    stats = m.run(CFG, ebay=FakeEbay([ITEM, bad]), tg=tg, state=st, matchers={})
+    stats = m.run(CFG, ebay=FakeEbay([ITEM, bad]), tg=tg, state=st, matchers={}, singles={})
     assert stats["sent"] == 1 and stats["excluded"] == 1 and len(tg.sent) == 1
     # stesso annuncio: niente doppioni (4 siti restituiscono lo stesso id)
     tg2 = FakeTG()
-    m.run(CFG, ebay=FakeEbay([ITEM]), tg=tg2, state=State(str(tmp_path / "seen.json")), matchers={})
+    m.run(CFG, ebay=FakeEbay([ITEM]), tg=tg2, state=State(str(tmp_path / "seen.json")), matchers={}, singles={})
     assert tg2.sent == []
     # ribasso del 20%
     cheaper = dict(ITEM, price={"value": "71.00", "currency": "EUR"})
     tg3 = FakeTG()
-    m.run(CFG, ebay=FakeEbay([cheaper]), tg=tg3, state=State(str(tmp_path / "seen.json")), matchers={})
+    m.run(CFG, ebay=FakeEbay([cheaper]), tg=tg3, state=State(str(tmp_path / "seen.json")), matchers={}, singles={})
     assert len(tg3.sent) == 1 and "Ribasso" in tg3.sent[0] and "Prima costava 95,00 €" in tg3.sent[0]
 
 
@@ -240,11 +240,11 @@ def test_run_api_error_alert(tmp_path):
     st = State(str(tmp_path / "seen.json"))
     tg = FakeTG()
     stats = m.run(CFG, ebay=FakeEbay(error=EbayError(403, "insufficient permissions")), tg=tg, state=st,
-                  matchers={})
+                  matchers={}, singles={})
     assert stats["errors"] > 0 and len(tg.sent) == 1 and "403" in tg.sent[0]
     tg2 = FakeTG()
     m.run(CFG, ebay=FakeEbay(error=EbayError(403, "x")), tg=tg2, state=State(str(tmp_path / "seen.json")),
-          matchers={})
+          matchers={}, singles={})
     assert tg2.sent == []           # al massimo un avviso ogni 6 ore
 
 
@@ -258,7 +258,7 @@ def test_state_keeps_only_fingerprints(tmp_path):
 
 @pytest.mark.parametrize("title,count,vintage", [
     ("Lotto 2000 carte pokemon comuni", 2000, False),
-    ("Lotto 2000 pokemon cards", 2000, False),
+    ("Lot of 2000 cards pokemon", 2000, False),
     ("Lotto carte pokemon set base 1999 150 carte", 150, True),
 ])
 def test_year_vs_count(title, count, vintage):
@@ -382,3 +382,14 @@ def test_language_filter_excludes(title, country, excluded):
 ])
 def test_language_filter_keeps(title, country):
     assert not ev(title, 10, 0, country=country).excluded
+
+
+@pytest.mark.parametrize("title", [
+    "Dark Dragonair 38/110 Legendary Collection 2002 Pokémon Card WOTC Vintage",
+    "Beedrill Rare Base Set 17/102 1999 Pokemon Card WOTC RETIRED",
+    "2021 Pokemon Celebrations Birthday Pikachu Classic Collection 24 CGC Pristine 10",
+    "PSA 8 Gastly #92 Vending Series III 1998 Pokemon Card Japanese Old Back NM-MT",
+])
+def test_years_and_graded_singles_are_not_lots(title):
+    p = parse(title, "pokemon")
+    assert p.count is None and p.single
