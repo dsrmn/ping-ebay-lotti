@@ -48,7 +48,11 @@ class Parsed:
     mystery: str | None = None
     sealed: str | None = None
     damaged: bool = False
-    language: str | None = None          # japanese / korean / chinese
+    language: str | None = None          # prima lingua dichiarata nel titolo
+    languages: list = field(default_factory=list)   # tutte le lingue dichiarate
+    number: str | None = None            # numero di collezione Pokémon ("126" da "126/100")
+    set_code: str | None = None          # codice Yu-Gi-Oh! senza regione ("BOSH-047")
+    set_region: str | None = None        # regione del codice ("EN", "JP"…)
     other_game: str | None = None
     vintage: bool = False
     single: str | None = None            # sembra una carta singola, non un lotto
@@ -167,7 +171,19 @@ def parse(title: str, game: str) -> Parsed:
     p.mystery = _any(rules.MYSTERY, t)
     p.sealed = _any(rules.SEALED, t)
     p.damaged = bool(_any(rules.DAMAGED, t))
-    p.language = next((lang for lang, pats in rules.LANGUAGE.items() if _any(pats, t)), None)
+    p.languages = [lang for lang, pats in rules.LANGUAGE.items() if _any(pats, t)]
+    p.language = p.languages[0] if p.languages else None
+    m = re.search(r"(?<![\w/])([a-z]{0,3})0*(\d{1,3})\s*/\s*([a-z]{0,3})?\d{1,3}\b", t)
+    if m:
+        p.number = f"{m.group(1)}{int(m.group(2))}"
+    else:
+        m = re.search(r"\b(tg|gg|svp|swsh|sm|xy|bw)\s*0*(\d{1,3})\b", t)
+        if m:
+            p.number = f"{m.group(1)}{int(m.group(2))}"
+    m = re.search(r"\b([a-z0-9]{2,5})-([a-z]{1,2})?(\d{3})\b", t)
+    if m and game == "yugioh":
+        p.set_code = f"{m.group(1)}-{m.group(3)}".upper()
+        p.set_region = (m.group(2) or "").upper() or None
     p.other_game = _any(rules.OTHER_GAMES[game], t)
     p.vintage = bool(_any(rules.VINTAGE[game], t))
     has_lot_word = bool(re.search(rules.LOT_WORDS + r"|\bbundle\b|\bbulk\b|\bkonvolut\b|\bsammlung\b", t))

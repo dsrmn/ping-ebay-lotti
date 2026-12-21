@@ -313,3 +313,72 @@ def test_lot_size_is_not_named_quantity():
     v = ev("Yu-Gi-Oh! Japanese Foil Card Lot 5 Blue-Eyes White Dragon Dark Magician Girl", 20, 5,
            game="yugioh", matcher=YGO)
     assert not any(d.startswith("5×") for d, _ in v.lines)
+
+
+# --- carte singole e lingue ------------------------------------------------------
+from lotti.singles import SinglesIndex  # noqa: E402
+
+POKE_SINGLES = SinglesIndex("pokemon", {
+    "charizard ex|199": [[150.0, "en", "151"]],
+    "lillie's clefairy ex|126": [[60.0, "ja", "Battle Partners"]],
+    "pikachu ex|238": [[40.0, "en", "Surging Sparks"], [25.0, "ja", "Super Electric Breaker"]],
+})
+YGO_SINGLES = SinglesIndex("yugioh", {"MACR-036": ["Ash Blossom & Joyous Spring", 20.0, "Secret Rare"]})
+
+
+def single(title, price, ship=0.0, game="pokemon", country="IT", **kw):
+    lst = Listing(title=title, price=price, shipping=ship, game=game, country=country, **kw)
+    idx = POKE_SINGLES if game == "pokemon" else YGO_SINGLES
+    return m.value_listing(parse(title, game), lst, CFG, None, idx), lst
+
+
+def test_single_pokemon_by_name_and_number():
+    (v, deal), lst = single("Charizard ex 199/165 SIR 151 inglese NM", 80, 5)
+    assert lst.single and v.value == 135.0 and deal          # 150 × 0,9
+    assert "Charizard Ex 199" in v.lines[0][0]
+
+
+def test_single_japanese_uses_japanese_print():
+    (v, _), _ = single("Pikachu ex 238/191 giapponese", 10, 2, country="JP")
+    assert v.value == pytest.approx(25 * 0.9)
+
+
+def test_single_korean_gets_multiplier():
+    (v, _), _ = single("Pikachu ex 238/191 korean", 10, 2, country="KR")
+    assert v.value == pytest.approx(40 * 0.5 * 0.9)
+
+
+def test_single_unknown_card_not_valued():
+    (v, deal), _ = single("Mewtwo ex 999/165 inglese", 5)
+    assert v.excluded and not deal
+
+
+def test_single_graded_excluded():
+    (v, _), _ = single("Charizard ex 199/165 PSA 10", 100)
+    assert "gradata" in v.excluded
+
+
+def test_single_yugioh_by_set_code():
+    (v, deal), lst = single("Ash Blossom & Joyous Spring MACR-IT036 Secret Rare italiano", 3, 1, game="yugioh")
+    assert lst.single and v.value == pytest.approx(20 * 0.92 * 0.75 * 0.9, abs=0.01)
+
+
+@pytest.mark.parametrize("title,country,excluded", [
+    ("Lotto 500 carte pokemon deutsch mit 20 ex", "DE", "lingua tedesco"),
+    ("Lot 500 cartes pokemon francaises 20 ex", "FR", "lingua francese"),
+    ("Lotto 500 carte pokemon con 20 ex", "DE", "lingua non indicata, probabilmente tedesco"),
+    ("Lotto 500 carte pokemon con 20 ex", "ES", "lingua non indicata, probabilmente spagnolo"),
+])
+def test_language_filter_excludes(title, country, excluded):
+    v = ev(title, 10, 0, country=country)
+    assert v.excluded and v.excluded.startswith(excluded)
+
+
+@pytest.mark.parametrize("title,country", [
+    ("Lotto 500 carte pokemon con 20 ex", "IT"),
+    ("Konvolut 500 Pokemon Karten englisch 20 ex", "DE"),     # tedesco che vende carte inglesi
+    ("Lot 500 cartes pokemon japonaises 20 ex", "FR"),
+    ("500 pokemon cards lot 20 ex", "US"),
+])
+def test_language_filter_keeps(title, country):
+    assert not ev(title, 10, 0, country=country).excluded

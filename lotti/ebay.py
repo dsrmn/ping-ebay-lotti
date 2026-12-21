@@ -49,11 +49,11 @@ class Ebay:
         return self._token
 
     def search(self, marketplace, category_id, query, *, auction=False, limit=200, max_price=None,
-               max_hours_left=12):
+               max_hours_left=12, min_price=None):
         """Inserzioni più recenti (Compralo Subito) o in scadenza (aste), come dict eBay."""
         filters = ["buyingOptions:{AUCTION}" if auction else "buyingOptions:{FIXED_PRICE}"]
-        if max_price:
-            filters.append(f"price:[..{max_price}],priceCurrency:EUR")
+        if max_price or min_price:
+            filters.append(f"price:[{min_price or ''}..{max_price or ''}],priceCurrency:EUR")
         if auction:
             end = (datetime.now(timezone.utc) + timedelta(hours=max_hours_left)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
             filters.append(f"itemEndDate:[..{end}]")

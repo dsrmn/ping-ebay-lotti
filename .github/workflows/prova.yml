@@ -19,6 +19,9 @@ on:
       spedizione:
         description: "Spedizione in euro"
         default: "0"
+      paese:
+        description: "Paese del venditore (IT, DE, FR, ES, JP, US...): serve se il titolo non dice la lingua"
+        default: "IT"
       invia:
         description: "Manda il risultato anche su Telegram (serve TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID)"
         type: boolean
@@ -41,6 +44,7 @@ jobs:
           GIOCO: ${{ inputs.gioco }}
           PREZZO: ${{ inputs.prezzo }}
           SPEDIZIONE: ${{ inputs.spedizione }}
+          PAESE: ${{ inputs.paese }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           TELEGRAM_CHAT_ID_POKEMON: ${{ secrets.TELEGRAM_CHAT_ID_POKEMON }}
@@ -49,4 +53,4 @@ jobs:
           PREZZO="${PREZZO/,/.}"; SPEDIZIONE="${SPEDIZIONE/,/.}"
           EXTRA="--show-message"
           if [ "${{ inputs.invia }}" = "true" ]; then EXTRA="--send"; fi
-          python -m lotti analyze "$TITOLO" --game "$GIOCO" --price "$PREZZO" --shipping "$SPEDIZIONE" $EXTRA
+          python -m lotti analyze "$TITOLO" --game "$GIOCO" --price "$PREZZO" --shipping "$SPEDIZIONE" --country "$PAESE" $EXTRA

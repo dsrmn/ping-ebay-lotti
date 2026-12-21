@@ -24,6 +24,22 @@ search:
     max_hours_left: 12        # solo aste che chiudono entro 12 ore
   max_api_calls_per_run: 40
 
+# Carte singole (categoria eBay "GCC: carte singole")
+singles:
+  enabled: true
+  category_id: "183454"
+  min_price_eur: 10           # ignora le singole sotto questo prezzo
+  min_profit_eur: 10          # utile netto minimo per una singola
+  min_ratio: 1.5              # valore stimato / costo
+  condition_factor: 0.9       # la carta vale il 90% del minimo Cardmarket (condizione incerta)
+  usd_to_eur: 0.92
+  ygo_tcgplayer_factor: 0.75  # Yu-Gi-Oh!: prezzo TCGplayer (USA) -> stima Cardmarket prudente
+
+# Solo annunci di carte in queste lingue
+languages:
+  allowed: [italian, english, japanese, korean, chinese]
+  assume_from_seller_country: true   # titolo senza lingua: si deduce dal Paese del venditore
+
 notify:
   min_profit_eur: 15          # utile netto minimo
   min_ratio: 1.6              # valore stimato / costo totale

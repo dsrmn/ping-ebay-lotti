@@ -76,11 +76,41 @@ SEALED = [r"booster ?box", r"\bdisplay\b", r"\betb\b", r"elite trainer", r"sigil
 DAMAGED = [r"rovinat\w*", r"danneggiat\w*", r"usurat\w*", r"beschadigt", r"bespielt", r"\bplayed\b",
            r"\bpoor\b", r"\bdamaged\b", r"abime\w*", r"danad\w*", r"\bhp\b", r"heavily"]
 
+# Lingua delle carte dichiarata nel titolo (italiano, inglese, tedesco, francese, spagnolo)
 LANGUAGE = {
-    "japanese": [r"japan\w*", r"giappones\w*", r"japones\w*", r"\bjp\b", r"\bjpn\b", r"\bjap\b"],
-    "korean": [r"korea\w*", r"corean\w*", r"coreen\w*", r"\bkor\b", r"\bkr\b"],
-    "chinese": [r"chines\w*", r"cines\w*", r"chinois\w*", r"\bchn\b", r"\bcn\b", r"s-?chinese", r"t-?chinese"],
+    "japanese": [r"japan\w*", r"giappones\w*", r"japones\w*", r"japonais\w*", r"\bjp\b", r"\bjpn\b", r"\bjap\b",
+                 r"-jp\d{3}\b"],
+    "korean": [r"korea\w*", r"corean\w*", r"coreen\w*", r"koreanisch", r"\bkor\b", r"\bkr\b", r"-kr\d{3}\b"],
+    "chinese": [r"chines\w*", r"cines\w*", r"chinois\w*", r"\bchn\b", r"\bcn\b", r"s-?chinese", r"t-?chinese",
+                r"simplified", r"traditional chinese"],
+    "italian": [r"\bital\w*", r"\bita\b", r"italien\w*", r"italiano", r"-it\d{3}\b"],
+    "english": [r"\benglish\b", r"\beng\b", r"\binglese\b", r"englisch\w*", r"anglais\w*", r"\bingles\w*",
+                r"-en\d{3}\b"],
+    "german": [r"\bdeutsch\w*", r"\bgerman\b", r"tedesc\w*", r"allemand\w*", r"\baleman\w*", r"\bdt\.?\b",
+               r"-de\d{3}\b", r"\bger\b"],
+    "french": [r"francais\w*", r"\bfrench\b", r"frances\w*", r"franzosisch\w*", r"\bvf\b", r"\bfra\b",
+               r"-fr\d{3}\b"],
+    "spanish": [r"espanol\w*", r"\bspanish\b", r"spagnol\w*", r"spanisch\w*", r"espagnol\w*", r"castellano",
+                r"-sp\d{3}\b", r"\besp\b"],
+    "portuguese": [r"portugu\w*", r"-pt\d{3}\b"],
+    "dutch": [r"\bdutch\b", r"nederlands\w*", r"olandes\w*", r"niederlandisch\w*"],
+    "polish": [r"\bpolish\b", r"polski\w*", r"polacc\w*"],
+    "russian": [r"russian", r"russ[oa]\b", r"russisch\w*"],
+    "thai": [r"\bthai\b", r"tailandes\w*"],
+    "indonesian": [r"indonesian?", r"indonesian\w*"],
 }
+
+# lingua probabile quando il titolo non la dice: dal Paese da cui spedisce il venditore
+COUNTRY_LANGUAGE = {
+    "IT": "italian", "SM": "italian", "DE": "german", "AT": "german", "CH": "german", "FR": "french",
+    "BE": "french", "LU": "french", "ES": "spanish", "GB": "english", "US": "english", "CA": "english",
+    "AU": "english", "IE": "english", "NZ": "english", "JP": "japanese", "KR": "korean", "CN": "chinese",
+    "HK": "chinese", "TW": "chinese", "NL": "dutch", "PL": "polish", "PT": "portuguese",
+}
+LANGUAGE_LABEL = {"italian": "italiano", "english": "inglese", "japanese": "giapponese", "korean": "coreano",
+                  "chinese": "cinese", "german": "tedesco", "french": "francese", "spanish": "spagnolo",
+                  "portuguese": "portoghese", "dutch": "olandese", "polish": "polacco", "russian": "russo",
+                  "thai": "thailandese", "indonesian": "indonesiano"}
 
 OTHER_GAMES = {
     "pokemon": [r"yu-?gi-?oh", r"\bygo\b", r"\bmagic\b(?! ?ian)", r"\bmtg\b", r"one piece", r"digimon", r"lorcana",

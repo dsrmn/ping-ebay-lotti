@@ -21,8 +21,11 @@ def cmd_analyze(a, cfg):
     n_names = sum(len(v) for v in mt.by_first.values()) if mt else 0
     print(f"Prezzi di riferimento {a.game}: {n_names} nomi di carte da almeno "
           f"{cfg.get('named_cards', {}).get('min_price_eur', 2)} €")
-    lst, v = m.analyze(a.title, a.game, a.price, a.shipping, cfg, matchers.get(a.game),
-                       auction=a.auction, seller_feedback=a.feedback)
+    singles = m.build_singles(cfg, allow_network=not a.offline)
+    lst, v, deal = m.analyze(a.title, a.game, a.price, a.shipping, cfg, matchers.get(a.game), singles.get(a.game),
+                             auction=a.auction, seller_feedback=a.feedback, country=a.country)
+    if lst.single:
+        print("Tipo: carta singola")
     print(f"Titolo: {a.title}")
     if v.excluded:
         print(f"Scartato: {v.excluded}")
@@ -33,7 +36,6 @@ def cmd_analyze(a, cfg):
         print(f"  - {d}")
     if v.notes:
         print("  Note: " + ", ".join(v.notes))
-    deal = is_deal(v, cfg)
     print("Esito: " + ("OCCASIONE, verrebbe notificata" if deal else "non notificata (sotto le soglie)"))
     if a.show_message or a.send:
         msg = format_message(lst, v, preview=not deal)
@@ -102,6 +104,7 @@ def main(argv=None):
     an.add_argument("--shipping", type=float, default=0.0)
     an.add_argument("--auction", action="store_true")
     an.add_argument("--feedback", type=int, default=None)
+    an.add_argument("--country", default="IT", help="Paese del venditore (per dedurre la lingua)")
     an.add_argument("--show-message", action="store_true")
     an.add_argument("--send", action="store_true", help="manda il messaggio su Telegram")
     an.add_argument("--offline", action="store_true", help="usa solo i prezzi salvati")

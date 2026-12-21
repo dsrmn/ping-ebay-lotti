@@ -30,7 +30,7 @@ PREMIUM_POKEMON = re.compile(r"\b(ex|gx|v|vmax|vstar|v-union|break|lv\.? ?x|prim
 
 
 def _cache_path(game):
-    return os.path.join(CACHE_DIR, f"{game}_prices.json")
+    return os.path.join(CACHE_DIR, f"{game}_prices.json" if "_" not in game else f"{game}.json")
 
 
 def _save(game, prices):
@@ -71,6 +71,50 @@ def build_pokemon(index, prices):
     return {n: round(_quantile_low(v), 2) for n, v in by_name.items()}
 
 
+def norm_number(num):
+    """'126/100' -> '126', '007' -> '7', 'TG05' -> 'tg5'."""
+    if not num:
+        return None
+    n = str(num).split("/")[0].strip().lower()
+    m = re.match(r"^([a-z]*)0*(\d+)([a-z]*)$", n)
+    return f"{m.group(1)}{int(m.group(2))}{m.group(3)}" if m else (n or None)
+
+
+def build_pokemon_singles(index, prices):
+    """{"nome|numero": [[minimo Cardmarket, lingua TCGdex, espansione], ...]} per ogni carta con prezzo."""
+    out = {}
+    cards = prices.get("cards", prices)
+    for exp in index.get("expansions", {}).values():
+        for bp_id, bp in exp.get("blueprints", {}).items():
+            cm = cards.get(bp_id) or {}
+            num = norm_number(bp.get("number"))
+            name = normalize(bp.get("name") or "")
+            if not cm.get("low") or not num or not name:
+                continue
+            out.setdefault(f"{name}|{num}", []).append([round(float(cm["low"]), 2), cm.get("lang", "en"),
+                                                         exp.get("name", "")])
+    return out
+
+
+def build_yugioh_sets(cards_en):
+    """{"BOSH-047": [nome, prezzo USD TCGplayer, rarità]} dal codice di stampa, senza regione.
+    Se la stessa stampa esiste in più rarità si tiene il prezzo più basso."""
+    out = {}
+    for c in cards_en:
+        for st in c.get("card_sets") or []:
+            m = re.match(r"^([A-Z0-9]{2,5})-[A-Z]{0,2}(\d{3})$", str(st.get("set_code", "")).upper())
+            try:
+                usd = float(st.get("set_price") or 0)
+            except (TypeError, ValueError):
+                usd = 0
+            if not m or usd <= 0:
+                continue
+            key = f"{m.group(1)}-{m.group(2)}"
+            if key not in out or usd < out[key][1]:
+                out[key] = [c.get("name", ""), round(usd, 2), st.get("set_rarity", "")]
+    return out
+
+
 def build_yugioh(cards_en, cards_it=None):
     out = {}
     names_by_id = {}
@@ -103,7 +147,9 @@ def refresh(game, session=None, timeout=60):
         pr = s.get(PINGPOKEMON_RAW + "cardmarket_prices.json", timeout=timeout)
         idx.raise_for_status()
         pr.raise_for_status()
-        prices = build_pokemon(idx.json(), pr.json())
+        idx_j, pr_j = idx.json(), pr.json()
+        prices = build_pokemon(idx_j, pr_j)
+        _save("pokemon_singles", build_pokemon_singles(idx_j, pr_j))
     else:
         en = s.get(YGOPRODECK, timeout=timeout)
         en.raise_for_status()
@@ -114,11 +160,20 @@ def refresh(game, session=None, timeout=60):
                 it = r.json().get("data", [])
         except requests.RequestException:
             pass
-        prices = build_yugioh(en.json().get("data", []), it)
+        data_en = en.json().get("data", [])
+        prices = build_yugioh(data_en, it)
+        _save("yugioh_sets", build_yugioh_sets(data_en))
     if len(prices) < 100:
         raise RuntimeError(f"troppi pochi prezzi {game}: {len(prices)}")
     _save(game, prices)
     return prices, f"{game}: {len(prices)} nomi con prezzo"
+
+
+def get_singles(game, allow_network=True):
+    """Riferimenti per le carte singole: Pokémon per nome+numero, Yu-Gi-Oh! per codice di stampa."""
+    key = "pokemon_singles" if game == "pokemon" else "yugioh_sets"
+    get(game, allow_network)            # aggiorna anche questa cache se è vecchia
+    return load_cached(key)[0]
 
 
 def get(game, allow_network=True):

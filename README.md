@@ -1,8 +1,8 @@
 # ping-ebay-lotti
 
-Bot che controlla i **lotti di carte Pokémon e Yu-Gi-Oh!** su eBay (Italia, Germania, Francia,
-Spagna), stima quanto valgono rivendendo le carte su Cardmarket e manda su **Telegram** solo quelli
-con un utile netto stimato interessante. Progetto separato da `ping-carte` e `ping-pokemon`:
+Bot che controlla **lotti e carte singole Pokémon e Yu-Gi-Oh!** su eBay (Italia, Germania, Francia,
+Spagna), stima quanto valgono rivendendo le carte su Cardmarket e manda su **Telegram** solo gli annunci
+con un utile netto stimato interessante. Solo carte **italiane, inglesi, giapponesi, coreane e cinesi**. Progetto separato da `ping-carte` e `ping-pokemon`:
 repository, bot Telegram e secret propri.
 
 > La stima si basa **solo sul titolo**. È un filtro per trovare i lotti da guardare, non una perizia:
@@ -58,6 +58,28 @@ Collezione 1500 carte pokemon con 40 ex 15 full art 5 alt art
 🔗 Apri su eBay
 ```
 
+## Carte singole
+
+Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da almeno 10 €.
+
+- **Pokémon**: la carta si riconosce da **nome + numero di collezione** ("Charizard ex 199/165").
+  Il riferimento è il prezzo minimo Cardmarket di quella stampa, dall'elenco carte di `ping-pokemon`
+  (rarità Double Rare e superiori, set inglesi e giapponesi). Carte coreane e cinesi: prezzo inglese
+  o giapponese × 0,5 / × 0,4.
+- **Yu-Gi-Oh!**: la carta si riconosce dal **codice di stampa** ("MACR-EN036"). Il riferimento è il
+  prezzo YGOPRODeck di quella stampa (TCGplayer, in dollari) × 0,92 per l'euro × 0,75 per prudenza;
+  giapponesi, coreane e cinesi con i moltiplicatori di lingua.
+- Valore = riferimento × 0,9 (condizione incerta). Notifica se utile ≥ 10 € e valore/costo ≥ 1,5.
+- Non vengono valutate le carte **gradate** (PSA, BGS, CGC…) né quelle che non si riconoscono con certezza.
+
+## Lingue
+
+Restano solo gli annunci di carte **italiane, inglesi, giapponesi, coreane e cinesi**
+(`languages.allowed` in `config.yaml`). Se il titolo dichiara un'altra lingua (deutsch, français,
+español…) l'annuncio viene scartato. Se non dice la lingua, la si deduce dal Paese del venditore: un
+venditore tedesco che non scrive nulla ha probabilmente carte tedesche, quindi viene scartato; uno
+italiano, americano o giapponese resta.
+
 ## Installazione
 
 1. **Repository**: pubblico (i minuti di GitHub Actions sono gratis e illimitati; nel codice non ci sono
@@ -99,6 +121,9 @@ Collezione 1500 carte pokemon con 40 ex 15 full art 5 alt art
 | dare valore a un nome | `extra_keywords: { "charizard": 8 }` |
 | cambiare un valore | `values.pokemon.hits.ex: 1.5` |
 | solo un gioco | `games.yugioh.enabled: false` |
+| niente carte singole | `singles.enabled: false` |
+| singole da almeno 20 € | `singles.min_price_eur: 20` |
+| anche carte tedesche | aggiungi `german` a `languages.allowed` |
 | niente aste | `search.auctions.enabled: false` |
 
 ## Limiti

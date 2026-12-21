@@ -19,7 +19,8 @@ def format_message(lst, v, drop_from=None, preview=False) -> str:
     kind = (f"Asta · {lst.bids} offerte" + (f" · chiude tra {lst.hours_left:.0f} h" if lst.hours_left is not None else "")
             if lst.auction else "Compralo Subito")
     ship = "sped. non indicata" if lst.shipping is None else f"sped. {eur(lst.shipping)}"
-    lines = [f"<b>{head} {GAME.get(lst.game, lst.game)}</b> · {SITE.get(lst.marketplace, lst.marketplace)} · {kind}",
+    what = " · carta singola" if getattr(lst, "single", False) else ""
+    lines = [f"<b>{head} {GAME.get(lst.game, lst.game)}</b>{what} · {SITE.get(lst.marketplace, lst.marketplace)} · {kind}",
              html.escape(lst.title),
              f"💶 {eur(lst.price)} + {ship} = <b>{eur(v.cost)}</b>"]
     if drop_from:
@@ -31,7 +32,7 @@ def format_message(lst, v, drop_from=None, preview=False) -> str:
         conf += " (" + ", ".join(v.notes[:3]) + ")"
     lines.append(html.escape(conf))
     if v.lines:
-        parts = ([f"{v.count:,} carte".replace(",", ".")] if v.count else []) + [d for d, _ in v.lines]
+        parts = ([f"{v.count:,} carte".replace(",", ".")] if v.count and v.count > 1 else []) + [d for d, _ in v.lines]
         lines.append("🃏 " + html.escape(" · ".join(parts)))
     seller = []
     if lst.seller_pct is not None:
