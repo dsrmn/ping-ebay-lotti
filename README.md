@@ -67,8 +67,10 @@ Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da 
   (rarità Double Rare e superiori, set inglesi e giapponesi). Carte coreane e cinesi: prezzo inglese
   o giapponese × 0,5 / × 0,4.
 - **Yu-Gi-Oh!**: la carta si riconosce dal **codice di stampa** ("MACR-EN036"). Il riferimento è il
-  prezzo YGOPRODeck di quella stampa (TCGplayer, in dollari) × 0,92 per l'euro × 0,75 per prudenza;
-  giapponesi, coreane e cinesi con i moltiplicatori di lingua.
+  prezzo YGOPRODeck di quella stampa (TCGplayer, in dollari) × 0,92 per l'euro × 0,75 per prudenza,
+  con affidabilità "media". **Solo stampe inglesi**: per le edizioni italiane, europee e asiatiche dei
+  vecchi set il prezzo americano è completamente diverso (es. RP01-IT, TP8-IT valutate centinaia di euro),
+  quindi non vengono valutate. I lotti Yu-Gi-Oh! di tutte le lingue ammesse restano valutati.
 - Valore = riferimento × 0,9 (condizione incerta). Notifica se utile ≥ 10 € e valore/costo ≥ 1,5.
 - Non vengono valutate le carte **gradate** (PSA, BGS, CGC…) né quelle che non si riconoscono con certezza.
 
