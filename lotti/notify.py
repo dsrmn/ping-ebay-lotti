@@ -21,13 +21,17 @@ def format_message(lst, v, drop_from=None, preview=False) -> str:
             if lst.auction else "Compralo Subito")
     ship = "sped. non indicata" if lst.shipping is None else f"sped. {eur(lst.shipping)}"
     if lst.shipping_estimated:
-        ship += f" (stimo {eur(v.cost - lst.price - lst.import_costs)})"
+        ship += f" (stimo {eur(v.cost - lst.price - lst.forwarding - lst.import_costs)})"
+    if lst.forwarding:
+        ship += f" + inoltro ≈ {eur(lst.forwarding)}"
     if lst.import_costs:
         ship += f" + import ≈ {eur(lst.import_costs)}"
     what = " · carta singola" if getattr(lst, "single", False) else ""
     lines = [f"<b>{head} {GAME.get(lst.game, lst.game)}</b>{what} · {SITE.get(lst.marketplace, lst.marketplace)} · {kind}",
              html.escape(lst.title),
              f"💶 {eur(lst.price)} + {ship} = <b>{eur(v.cost)}</b>"]
+    if lst.domestic_only:
+        lines.append(f"📦 Non spedisce in Italia, solo in {lst.country}: serve un servizio di inoltro")
     if drop_from:
         lines.append(f"⬇️ Prima costava {eur(drop_from)}")
     ratio = f"{v.ratio:.1f}".replace(".", ",")

@@ -14,8 +14,9 @@ marketplaces:
   - { id: EBAY_DE, category_id: "183455" }
   - { id: EBAY_FR, category_id: "183455" }
   - { id: EBAY_ES, category_id: "183455" }
-  # venditori giapponesi su eBay.com: solo oggetti che si trovano in Giappone e spediti in Italia
-  - { id: EBAY_US, category_id: "183455", item_country: JP, currency: USD }
+  # venditori giapponesi su eBay.com: solo oggetti che si trovano in Giappone
+  - { id: EBAY_US, category_id: "183455", item_country: JP, currency: USD,
+      include_domestic_only: true }   # anche chi spedisce solo in Giappone (serve un servizio di inoltro)
 
 # Cambio per i siti non in euro: BCE del giorno; "fallback" (euro per unità) solo se la BCE non risponde
 fx:
@@ -32,6 +33,10 @@ import:
   national_fee_eur: 0         # contributo italiano fino a 150 €: metti 2 se entra in vigore (previsto 1/1/2027)
   duty_pct: 3                 # sopra 150 €: dazio ordinario, stima prudente
   clearance_eur: 15           # sopra 150 €: pratica doganale del corriere, stima
+  # solo se il venditore non spedisce in Italia: servizio di inoltro (tariffa + spedizione), stima
+  forwarding_eur: 20
+  forwarding_per_100_cards_eur: 2
+  domestic_shipping_eur: 5    # spedizione interna, se l'annuncio non la indica
   default_shipping_eur: 15    # spedizione da usare se l'annuncio non la indica
 
 search:
@@ -41,7 +46,7 @@ search:
   auctions:
     enabled: true
     max_hours_left: 12        # solo aste che chiudono entro 12 ore
-  max_api_calls_per_run: 48
+  max_api_calls_per_run: 50
 
 # Carte singole (categoria eBay "GCC: carte singole")
 singles:

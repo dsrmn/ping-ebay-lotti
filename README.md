@@ -77,14 +77,18 @@ Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da 
 
 ## Venditori giapponesi
 
-Oltre ai quattro siti europei il bot cerca su eBay.com gli oggetti **che si trovano in Giappone** e che
-vengono spediti in Italia (`item_country: JP` in `marketplaces`). Usa le stesse chiavi eBay.
+Oltre ai quattro siti europei il bot cerca su eBay.com gli oggetti **che si trovano in Giappone**,
+sia spediti in Italia sia **spediti solo in Giappone** (`item_country: JP` in `marketplaces`). Usa le stesse chiavi eBay.
 
 - **Cambio**: dollari convertiti con il cambio BCE del giorno + 3% di ricarico (`fx` in `config.yaml`).
 - **Importazione**: al costo si aggiungono 3 € di dazio, 2 € di tariffa UE e IVA 22% su prezzo,
   spedizione e diritti. Sopra 150 € di merce il dazio fisso è sostituito da una stima (3% + 15 € di
   pratica del corriere). Nel messaggio la voce è `+ import ≈ …`. Valori nella sezione `import`.
-- Se la spedizione non è indicata si contano 15 €, e l'affidabilità scende.
+- **Spediti solo in Giappone**: per comprarli serve un servizio di inoltro con un indirizzo giapponese.
+  Il bot aggiunge una stima (20 € + 2 € ogni 100 carte, anche questi con IVA) e il messaggio lo segnala con 📦.
+  Controlla le tariffe del servizio che usi e correggi `forwarding_eur`. Per non vederli:
+  `include_domestic_only: false`.
+- Se la spedizione non è indicata si contano 15 € (5 € se spedisce solo in Giappone), e l'affidabilità scende.
 - I costi d'importazione valgono per ogni oggetto in Giappone, anche se trovato su eBay.it, .de, .fr o .es.
   Per altri Paesi fuori UE (es. `US`, `GB`) **non** vengono aggiunti: per farlo, mettili in `import.countries`.
 - Se eBay ha già incluso l'IVA nel prezzo mostrato, il bot la conta due volte: l'utile reale è più alto.
@@ -149,8 +153,9 @@ italiano, americano o giapponese resta.
 
 ## Limiti
 
-- **API eBay**: 5.000 chiamate al giorno; un giro ne usa 40 (5 siti × 2 giochi × lotti e singole ×
-  compralo subito e aste), cioè 1.920 al giorno ogni 30 minuti e 3.840 ogni 15.
+- **API eBay**: 5.000 chiamate al giorno; un giro ne usa 48 (5 siti × 2 giochi × lotti e singole ×
+  compralo subito e aste, più 8 per gli oggetti spediti solo in Giappone), cioè 2.304 al giorno ogni 30
+  minuti e 4.608 ogni 15. Non farlo partire più spesso di così.
   Se la Browse API non è abilitata per il tuo keyset eBay risponde 403: la Verifica lo dice e il bot avvisa su Telegram al massimo ogni 6 ore.
 - **Solo il titolo**: descrizioni e foto non vengono lette. Un lotto ottimo con titolo generico non viene
   segnalato.

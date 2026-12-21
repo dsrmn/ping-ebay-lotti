@@ -34,7 +34,7 @@ class SinglesIndex:
 def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> Valuation:
     v = Valuation()
     sc = cfg["singles"]
-    v.cost = total_cost(lst, cfg)
+    v.cost = total_cost(lst, cfg, 1)
     for reason, hit in (("falsi o proxy", p.fake), ("codici digitali", p.digital),
                         ("accessori o contenitori", p.empty), ("mystery box / 'fino a'", p.mystery),
                         ("prodotto sigillato", p.sealed)):

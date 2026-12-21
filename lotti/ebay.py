@@ -49,21 +49,22 @@ class Ebay:
         return self._token
 
     def search(self, marketplace, category_id, query, *, auction=False, limit=200, max_price=None,
-               max_hours_left=12, min_price=None, item_country=None, currency="EUR"):
+               max_hours_left=12, min_price=None, item_country=None, currency="EUR", ship_to="IT"):
         """Inserzioni più recenti (Compralo Subito) o in scadenza (aste), come dict eBay.
-        item_country: solo oggetti che si trovano in quel Paese e spediti in Italia."""
+        item_country: solo oggetti che si trovano in quel Paese e spediti in ship_to."""
         filters = ["buyingOptions:{AUCTION}" if auction else "buyingOptions:{FIXED_PRICE}"]
         if max_price or min_price:
             filters.append(f"price:[{min_price or ''}..{max_price or ''}],priceCurrency:{currency}")
         if item_country:
-            filters.append(f"itemLocationCountry:{item_country},deliveryCountry:IT")
+            filters.append(f"itemLocationCountry:{item_country},deliveryCountry:{ship_to}")
         if auction:
             end = (datetime.now(timezone.utc) + timedelta(hours=max_hours_left)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
             filters.append(f"itemEndDate:[..{end}]")
         params = {"q": query, "category_ids": category_id, "limit": min(limit, 200),
                   "sort": "endingSoonest" if auction else "newlyListed", "filter": ",".join(filters)}
-        ctx = f"contextualLocation=country={COUNTRY.get(marketplace, 'IT')}"
-        if self.postal_code:
+        abroad = ship_to != "IT"             # la spedizione va calcolata verso quel Paese, non al tuo CAP
+        ctx = f"contextualLocation=country={ship_to if abroad else COUNTRY.get(marketplace, 'IT')}"
+        if self.postal_code and not abroad:
             ctx += f",zip={self.postal_code}"
         headers = {"Authorization": f"Bearer {self.token()}", "X-EBAY-C-MARKETPLACE-ID": marketplace,
                    "X-EBAY-C-ENDUSERCTX": ctx, "Accept-Language": "it-IT"}
