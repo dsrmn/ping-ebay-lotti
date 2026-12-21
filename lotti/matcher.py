@@ -42,7 +42,8 @@ class Matcher:
             if match and match[1] not in used:
                 n, name, price = match
                 qty = 1
-                if i > 0 and re.fullmatch(r"(\d+)x?", toks[i - 1]):
+                after_lot = i >= 2 and toks[i - 2] in {"lot", "lotto", "lote", "konvolut", "of", "di", "de", "von"}
+                if i > 0 and not after_lot and re.fullmatch(r"(\d+)x?", toks[i - 1]):
                     q = int(re.match(r"\d+", toks[i - 1]).group())
                     if 1 <= q <= 20:
                         qty = q

@@ -73,6 +73,9 @@ def parse_count(text: str):
             n = _number(m.group(1))
             if n is None or n > 100000:
                 continue
+            # "Start Deck 100", "PSA 10", "126/100": non è il numero di carte
+            if re.search(r"(?:/|\b(?:deck|set|psa|bgs|cgc|n\.|no\.|nr\.?|vol\.?|wave))\s*$", text[:m.start(1)]):
+                continue
             # "lotto 2023" o "set 151": anni e numeri di set non sono quantità
             if 1990 <= n <= 2030 and not re.search(rules.CARD_WORDS, text[m.end(1):m.end(1) + 22]):
                 continue

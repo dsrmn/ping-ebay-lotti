@@ -307,3 +307,9 @@ def test_collector_numbers_and_years_are_not_quantities(title):
     p = parse(title, "pokemon")
     assert all(q <= 60 for q in p.hits.values()), p.hits
     assert not is_deal(ev(title, 20, 5), CFG)
+
+
+def test_lot_size_is_not_named_quantity():
+    v = ev("Yu-Gi-Oh! Japanese Foil Card Lot 5 Blue-Eyes White Dragon Dark Magician Girl", 20, 5,
+           game="yugioh", matcher=YGO)
+    assert not any(d.startswith("5×") for d, _ in v.lines)
