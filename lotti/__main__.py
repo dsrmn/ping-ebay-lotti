@@ -68,11 +68,18 @@ def cmd_check(cfg):
     try:
         eb.token()
         print("  token: ok")
+        rates = m.load_rates(cfg)
+        for cur, rate in rates.items():
+            print(f"  cambio: 1 {cur} = {rate:.4f} € (margine incluso)")
         for mp in cfg["marketplaces"]:
+            if mp.get("currency", "EUR") != "EUR" and mp["currency"] not in rates:
+                ok = False
+                print(f"  {m.market_label(mp)}: cambio {mp['currency']} non disponibile")
+                continue
             for game, g in cfg["games"].items():
                 if g.get("enabled"):
-                    items = eb.search(mp["id"], mp["category_id"], g["query"], limit=50)
-                    print(f"  {mp['id']} {game}: {len(items)} annunci")
+                    items = m.market_search(eb, mp, mp["category_id"], g["query"], rates, limit=50)
+                    print(f"  {m.market_label(mp)} {game}: {len(items)} annunci")
     except EbayError as e:
         ok = False
         print(f"  ERRORE: {e}")
@@ -85,7 +92,7 @@ def cmd_check(cfg):
         ok &= sent
     if ok:
         print("== Giro a secco (occasioni stampate qui, non inviate)")
-        m.run(cfg, dry_run=True, ebay=eb)
+        m.run(cfg, dry_run=True, ebay=eb, rates=rates)
     print("Esito: " + ("tutto OK" if ok else "ci sono problemi, vedi sopra"))
     return 0 if ok else 1
 
@@ -104,7 +111,7 @@ def main(argv=None):
     an.add_argument("--shipping", type=float, default=0.0)
     an.add_argument("--auction", action="store_true")
     an.add_argument("--feedback", type=int, default=None)
-    an.add_argument("--country", default="IT", help="Paese del venditore (per dedurre la lingua)")
+    an.add_argument("--country", default="IT", help="Paese del venditore (per dedurre la lingua e i costi d'importazione)")
     an.add_argument("--show-message", action="store_true")
     an.add_argument("--send", action="store_true", help="manda il messaggio su Telegram")
     an.add_argument("--offline", action="store_true", help="usa solo i prezzi salvati")

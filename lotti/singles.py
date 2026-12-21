@@ -11,7 +11,7 @@ import re
 
 from .matcher import Matcher
 from .parser import Parsed
-from .valuation import Listing, Valuation, language_check
+from .valuation import Listing, Valuation, language_check, total_cost
 
 GRADED = re.compile(r"\b(psa|bgs|cgc|beckett|graded|gradat\w*|gegradet|slab)\b")
 LANG_TO_TCGDEX = {"japanese": "ja"}
@@ -34,7 +34,7 @@ class SinglesIndex:
 def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> Valuation:
     v = Valuation()
     sc = cfg["singles"]
-    v.cost = round(lst.price + (lst.shipping or 0), 2)
+    v.cost = total_cost(lst, cfg)
     for reason, hit in (("falsi o proxy", p.fake), ("codici digitali", p.digital),
                         ("accessori o contenitori", p.empty), ("mystery box / 'fino a'", p.mystery),
                         ("prodotto sigillato", p.sealed)):
@@ -63,10 +63,15 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
             versions = index.refs.get(f"{name}|{p.number}")
             if not versions:
                 continue
-            same = [x for x in versions if x[1] == want] or versions
+            same = [x for x in versions if x[1] == want]
+            if not same and lang == "japanese":
+                # i set giapponesi hanno numerazione propria: stesso nome e numero in un set
+                # inglese è un'altra carta, quindi quel prezzo non vale
+                continue
+            same = same or versions
             low, ref_lang, exp = min(same, key=lambda x: x[0])
             ref = low
-            if lang in ("korean", "chinese") or (lang == "japanese" and ref_lang != "ja"):
+            if lang in ("korean", "chinese"):
                 ref *= mult.get(lang, 1)
             label = f"{name.title()} {p.number} · {exp}"
             break

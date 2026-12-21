@@ -36,6 +36,26 @@ def build_singles(cfg, allow_network=True):
             for game, g in cfg["games"].items() if g.get("enabled")}
 
 
+def market_label(mp):
+    return mp["id"] + (f" (oggetti in {mp['item_country']})" if mp.get("item_country") else "")
+
+
+def load_rates(cfg):
+    """Cambi verso l'euro per le valute dei siti configurati (vuoto se sono tutti in euro)."""
+    wanted = sorted({mp.get("currency", "EUR") for mp in cfg["marketplaces"]} - {"EUR"})
+    fx = cfg.get("fx", {})
+    return prices.get_fx(wanted, fx.get("fallback"), fx.get("margin_pct", 0)) if wanted else {}
+
+
+def market_search(ebay, mp, category_id, query, rates, *, max_price=None, min_price=None, **kw):
+    """Ricerca su un sito, con i limiti di prezzo in euro convertiti nella valuta del sito."""
+    cur = mp.get("currency", "EUR")
+    rate = 1 if cur == "EUR" else rates[cur]
+    return ebay.search(mp["id"], category_id, query, currency=cur, item_country=mp.get("item_country"),
+                       max_price=round(max_price / rate, 2) if max_price else None,
+                       min_price=round(min_price / rate, 2) if min_price else None, **kw)
+
+
 def looks_single(p):
     return bool(p.single) or (not p.count and bool(p.number or p.set_code))
 
@@ -58,12 +78,13 @@ def analyze(title, game, price, shipping, cfg, matcher=None, singles=None, **kw)
     return lst, v, deal
 
 
-def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singles=None, log=print):
+def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singles=None, log=print, rates=None):
     ebay = ebay or Ebay()
     tg = tg or Telegram(dry_run=dry_run)
     state = state or State()
     matchers = matchers if matchers is not None else build_matchers(cfg)
     singles = singles if singles is not None else build_singles(cfg)
+    rates = rates if rates is not None else load_rates(cfg)
     sc = cfg.get("singles", {})
     s, n = cfg["search"], cfg["notify"]
     stats = {"listings": 0, "excluded": 0, "evaluated": 0, "singles": 0, "deals": 0, "sent": 0, "errors": 0}
@@ -76,6 +97,9 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
         if not g.get("enabled"):
             continue
         for mp in cfg["marketplaces"]:
+            if mp.get("currency", "EUR") != "EUR" and mp["currency"] not in rates:
+                log(f"  ! {market_label(mp)}: cambio {mp['currency']} non disponibile, sito saltato")
+                continue
             kinds = [(False, False), (True, False)]                    # (asta, singole)
             if sc.get("enabled"):
                 kinds += [(False, True), (True, True)]
@@ -86,19 +110,20 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                     log("  limite di chiamate eBay per questo giro raggiunto")
                     break
                 try:
-                    items = ebay.search(mp["id"], mp.get("singles_category_id", sc.get("category_id", "183454"))
-                                        if single_search else mp["category_id"], g["query"], auction=auction,
-                                        limit=s["limit"], max_price=s.get("max_price_eur"),
-                                        max_hours_left=s["auctions"].get("max_hours_left", 12),
-                                        min_price=sc.get("min_price_eur") if single_search else None)
+                    category = (mp.get("singles_category_id", sc.get("category_id", "183454"))
+                                if single_search else mp["category_id"])
+                    items = market_search(ebay, mp, category, g["query"], rates, auction=auction,
+                                          limit=s["limit"], max_price=s.get("max_price_eur"),
+                                          max_hours_left=s["auctions"].get("max_hours_left", 12),
+                                          min_price=sc.get("min_price_eur") if single_search else None)
                 except EbayError as e:
                     stats["errors"] += 1
                     api_error = api_error or e
-                    log(f"  ! {mp['id']} {game} {'singole' if single_search else 'lotti'} "
+                    log(f"  ! {market_label(mp)} {game} {'singole' if single_search else 'lotti'} "
                         f"{'aste' if auction else 'compralo subito'}: {e}")
                     continue
                 for it in items:
-                    lst = to_listing(it, game, mp["id"])
+                    lst = to_listing(it, game, mp["id"], rates)
                     if not lst or lst.item_id in seen_now:
                         continue
                     seen_now.add(lst.item_id)

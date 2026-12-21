@@ -38,6 +38,8 @@ class Listing:
     image: str = ""
     item_id: str = ""
     single: bool = False
+    import_costs: float = 0.0          # IVA, dazio e gestione doganale stimati (fuori UE)
+    shipping_estimated: bool = False   # spedizione non indicata, usata quella di config.import
 
 
 @dataclass
@@ -63,6 +65,26 @@ def _e(x):
 
 def _fmt_n(n):
     return f"{n:,}".replace(",", ".")
+
+
+def total_cost(lst: "Listing", cfg: dict) -> float:
+    """Prezzo + spedizione + costi d'importazione stimati per i Paesi in config.import.countries.
+    L'IVA si calcola anche su spedizione e diritti doganali."""
+    ic = cfg.get("import") or {}
+    shipping = lst.shipping
+    lst.import_costs, lst.shipping_estimated = 0.0, False
+    if (lst.country or "").upper() in ic.get("countries", []):
+        if shipping is None:
+            shipping = ic.get("default_shipping_eur", 0)
+            lst.shipping_estimated = True
+        duties = ic.get("handling_eur", 0)
+        if lst.price <= ic.get("low_value_limit_eur", 150):
+            duties += ic.get("low_value_duty_eur", 0) + ic.get("national_fee_eur", 0)
+        else:
+            duties += (lst.price + shipping) * ic.get("duty_pct", 0) / 100 + ic.get("clearance_eur", 0)
+        vat = (lst.price + shipping + duties) * ic.get("vat_pct", 0) / 100
+        lst.import_costs = round(duties + vat, 2)
+    return round(lst.price + (shipping or 0) + lst.import_costs, 2)
 
 
 def language_check(p: Parsed, lst: "Listing", cfg: dict):
@@ -91,7 +113,7 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
     game = p.game
     vals = cfg["values"][game]
     hit_vals = vals["hits"]
-    v.cost = round(lst.price + (lst.shipping or 0), 2)
+    v.cost = total_cost(lst, cfg)
 
     # --- esclusioni ---------------------------------------------------------------
     for reason, hit in (("falsi o proxy", p.fake), ("codici digitali", p.digital),
