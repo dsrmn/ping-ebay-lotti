@@ -51,12 +51,13 @@ class Parsed:
     language: str | None = None          # japanese / korean / chinese
     other_game: str | None = None
     vintage: bool = False
+    single: str | None = None            # sembra una carta singola, non un lotto
     keyword_count: int = 0               # quante parole-rarità diverse (titoli "pieni di chiavi")
 
 
 COUNT_PATTERNS = [
     # 500 carte / 200x karten / 1.500 cards / 300+ cartes
-    rf"(?<![\w.,])(\d[\d.,]*k?)\s*(\+)?\s*x?\s*{rules.CARD_WORDS}\b",
+    rf"(?<![\w.,/])(\d[\d.,]*k?)\s*(\+)?\s*(?:x|-)?\s*{rules.CARD_WORDS}\b",
     # 2000 pokemon cards / 300 yugioh karten
     rf"(?<![\w.,])(\d[\d.,]*k?)\s*(\+)?\s*x?\s*(?:pokemon|yu-?gi-?oh|ygo)\s+{rules.CARD_WORDS}\b",
     # lotto 500 / konvolut 200 / lot of 50
@@ -81,7 +82,25 @@ def parse_count(text: str):
     return None, False
 
 
-def parse_hits(text: str, game: str):
+QTY_BLOCKERS = re.compile(r"(?:#|/|\b(?:deck|set|n\.|no\.|nr\.?|psa|bgs|cgc|grade|gem mint|mint|m|sv|swsh|sm|s|ed|edition|serie|wave|vol\.?|pack|box|display|booster|tin))\s*$")
+
+
+def _is_quantity(num: str, before: str, has_x: bool) -> bool:
+    """Un numero davanti a una rarità è una quantità solo se non è un anno, un numero
+    di collezione ("126/100", "076"), un voto ("PSA 10") o un numero di set ("Start Deck 100")."""
+    n = int(num)
+    if n == 0 or n > 2000:
+        return False
+    if 1990 <= n <= 2035:
+        return False
+    if num.startswith("0") and len(num) > 1:
+        return False
+    if has_x:
+        return True
+    return not QTY_BLOCKERS.search(before.rstrip())
+
+
+def parse_hits(text: str, game: str, count=None):
     """Ritorna ({rarità: quantità}, [rarità senza quantità], solo, n_parole)."""
     hits, generic = {}, []
     consumed = [False] * len(text)
@@ -99,11 +118,18 @@ def parse_hits(text: str, game: str):
                     consumed[i] = True
                 before = text[max(0, s - 14):s]
                 after = text[e:e + 10]
-                q = re.search(r"(\d[\d.,]*)\s*(?:\+)?\s*x?\s*(?:carte |cards? |karten )?$", before)
+                prefix = text[:s]
+                q = re.search(r"(?<![\w/#.,-])(\d{1,4})\s*(\+)?\s*(x)?\s*(?:carte |cards? |karten )?$", prefix)
                 q2 = re.match(r"^\s*x\s*(\d+)\b", after)   # "ex x5"
-                qty = _number(q.group(1)) if q else (_number(q2.group(1)) if q2 else None)
+                qty = None
+                if q and len(prefix) - q.start() <= 16 and _is_quantity(q.group(1), prefix[:q.start()], bool(q.group(3))):
+                    qty = int(q.group(1))
+                elif q2:
+                    qty = int(q2.group(1))
                 # "lotto 500 ... holo": il numero davanti è il totale, non le holo
                 if qty and re.search(rules.CARD_WORDS + r"\s*$", before):
+                    qty = None
+                if qty and not count and qty > 60:
                     qty = None
                 if qty and qty <= 5000:
                     hits[key] = hits.get(key, 0) + qty
@@ -131,7 +157,7 @@ def parse(title: str, game: str) -> Parsed:
     t = normalize(title)
     p = Parsed(title=title, game=game, norm=t)
     p.count, p.count_approx = parse_count(t)
-    p.hits, p.generic_hits, p.only, p.keyword_count = parse_hits(t, game)
+    p.hits, p.generic_hits, p.only, p.keyword_count = parse_hits(t, game, p.count)
     p.fake = _any(rules.FAKE, t)
     p.digital = _any(rules.DIGITAL, t)
     p.empty = _any(rules.EMPTY, t)
@@ -141,4 +167,10 @@ def parse(title: str, game: str) -> Parsed:
     p.language = next((lang for lang, pats in rules.LANGUAGE.items() if _any(pats, t)), None)
     p.other_game = _any(rules.OTHER_GAMES[game], t)
     p.vintage = bool(_any(rules.VINTAGE[game], t))
+    has_lot_word = bool(re.search(rules.LOT_WORDS + r"|\bbundle\b|\bbulk\b|\bkonvolut\b|\bsammlung\b", t))
+    if not p.count and not has_lot_word:
+        if re.search(r"\b\d{1,3}\s*/\s*\d{2,3}\b", t) or re.search(r"\b[a-z]{2,5}\d?-(?:[a-z]{2})?\d{3}\b", t):
+            p.single = "numero di collezione senza parole da lotto"
+        elif re.search(r"\b(?:psa|bgs|cgc)\s*\d", t):
+            p.single = "carta gradata singola"
     return p

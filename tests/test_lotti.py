@@ -282,3 +282,28 @@ def test_preview_header():
     lst = Listing(title="lotto 10 carte pokemon", price=50, game="pokemon")
     v = evaluate(parse(lst.title, "pokemon"), lst, CFG)
     assert format_message(lst, v, preview=True).startswith("<b>⚪ Anteprima")
+
+
+# titoli veri visti su eBay che il bot leggeva male
+@pytest.mark.parametrize("title,game", [
+    ("Pokémon Pikachu carte ITA 2023 Full Art Olografiche 040/078 048/078", "pokemon"),
+    ("Pokemon Snorlax 341/414 Start Deck 100 PSA 10 Trading Card", "pokemon"),
+    ("Carte Pokemon Lillie's Clefairy ex sv9 126/100 SAR Japonaise", "pokemon"),
+    ("Yu-Gi-Oh PSA10 Enlightenment Paladin BOSH-JP047 Ghost Rare 2015 Japanese", "yugioh"),
+    ("Meowth 330/414 PSA 10 GEM MINT Start Deck 100 Pokemon Card", "pokemon"),
+])
+def test_single_cards_are_not_lots(title, game):
+    v = ev(title, 30, 0, game=game)
+    assert v.excluded == "carta singola, non un lotto"
+
+
+@pytest.mark.parametrize("title", [
+    "Pokémon Koraidon ex 231/198 & 254/198 Full Art Gold Scarlet Violet Bundle",
+    "Pokémon Karten Set: Duflor 198, Cynthias Kryppuk 244 & Wailord 162 IR Holo NM",
+    "Pokemon Lot Mega Charizard X ex 013/094 & MEP 029, Wigglytuff 105/094 IR + Bulk",
+    "Pokemon TCG Mimikyu 075 Shrouded Fable 2024 Holo English 2-Card Lot",
+])
+def test_collector_numbers_and_years_are_not_quantities(title):
+    p = parse(title, "pokemon")
+    assert all(q <= 60 for q in p.hits.values()), p.hits
+    assert not is_deal(ev(title, 20, 5), CFG)

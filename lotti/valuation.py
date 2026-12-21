@@ -73,7 +73,8 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
     # --- esclusioni ---------------------------------------------------------------
     for reason, hit in (("falsi o proxy", p.fake), ("codici digitali", p.digital),
                         ("accessori o contenitori", p.empty), ("mystery box / 'fino a'", p.mystery),
-                        ("prodotto sigillato (non valutabile dal titolo)", p.sealed)):
+                        ("prodotto sigillato (non valutabile dal titolo)", p.sealed),
+                        ("carta singola, non un lotto", p.single)):
         if hit:
             v.excluded = reason
             return v
