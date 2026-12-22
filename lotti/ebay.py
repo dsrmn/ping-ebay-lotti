@@ -39,9 +39,12 @@ class Ebay:
         if not self.client_id or not self.client_secret:
             raise EbayError(0, "EBAY_CLIENT_ID / EBAY_CLIENT_SECRET mancanti")
         auth = base64.b64encode(f"{self.client_id}:{self.client_secret}".encode()).decode()
-        r = self.s.post(TOKEN_URL, headers={"Authorization": f"Basic {auth}",
-                                            "Content-Type": "application/x-www-form-urlencoded"},
-                        data={"grant_type": "client_credentials", "scope": SCOPE}, timeout=30)
+        try:
+            r = self.s.post(TOKEN_URL, headers={"Authorization": f"Basic {auth}",
+                                                "Content-Type": "application/x-www-form-urlencoded"},
+                            data={"grant_type": "client_credentials", "scope": SCOPE}, timeout=30)
+        except requests.RequestException as e:
+            raise EbayError(0, f"rete non raggiungibile ({type(e).__name__})") from e
         if not r.ok:
             raise EbayError(r.status_code, r.text)
         d = r.json()
@@ -65,10 +68,18 @@ class Ebay:
         headers = {"Authorization": f"Bearer {self.token()}", "X-EBAY-C-MARKETPLACE-ID": marketplace,
                    "X-EBAY-C-ENDUSERCTX": ctx, "Accept-Language": "it-IT"}
         self.calls += 1
-        r = self.s.get(SEARCH_URL, params=params, headers=headers, timeout=30)
+        # una connessione caduta o lenta (o una risposta non JSON) diventa un errore
+        # eBay come gli altri: si salta solo questa ricerca, non tutto il giro
+        try:
+            r = self.s.get(SEARCH_URL, params=params, headers=headers, timeout=30)
+        except requests.RequestException as e:
+            raise EbayError(0, f"rete non raggiungibile ({type(e).__name__})") from e
         if not r.ok:
             raise EbayError(r.status_code, r.text)
-        return r.json().get("itemSummaries", []) or []
+        try:
+            return r.json().get("itemSummaries", []) or []
+        except ValueError as e:
+            raise EbayError(r.status_code, "risposta non leggibile") from e
 
 
 def _money(obj):
