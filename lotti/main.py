@@ -104,7 +104,8 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                     seen_now.add(lst.item_id)
                     stats["listings"] += 1
                     p = parser.parse(lst.title, game)
-                    if p.game != game:          # un lotto Yu-Gi-Oh! trovato cercando "pokemon"
+                    if parser.detect_game(p.norm, game) != game:          # un lotto Yu-Gi-Oh! trovato cercando "pokemon"
+                        seen_now.discard(lst.item_id)   # lo valuta la ricerca del suo gioco
                         continue
                     v, deal = value_listing(p, lst, cfg, matchers.get(game), singles.get(game))
                     if v.excluded:

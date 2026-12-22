@@ -468,3 +468,35 @@ def test_telegram_429_does_not_loop_forever(monkeypatch):
     tg = nt.Telegram(token="t", chats={"default": "1", "pokemon": "1"})
     assert tg.send("ciao", game="pokemon") is False
     assert len(calls) == 3
+
+
+# --- "Platin" (platino in tedesco) non è una "tin", "robuste" non sono "buste" ---
+@pytest.mark.parametrize("title,game", [
+    ("Yugioh Sammlung 200 Karten Secret Platin Rare Englisch", "yugioh"),
+    ("Lotto 50 carte pokemon con custodie robuste", "pokemon"),
+])
+def test_words_ending_like_sealed_products(title, game):
+    assert parse(title, game).sealed is None
+
+
+@pytest.mark.parametrize("title", ["Pokemon Tin 5 carte", "2 Mega Tins yugioh", "lotto buste pokemon"])
+def test_sealed_products_still_excluded(title):
+    assert parse(title, "pokemon").sealed
+
+
+def test_listing_of_other_game_is_valued_by_its_own_search(tmp_path):
+    """Un lotto Yu-Gi-Oh! che compare anche cercando "pokemon" va valutato nella ricerca Yu-Gi-Oh!."""
+    class E:
+        calls = 0
+
+        def search(self, *a, **k):
+            return [{"itemId": "x1", "title": "Lotto 100 carte Yu-Gi-Oh inglese", "buyingOptions": ["FIXED_PRICE"],
+                     "price": {"value": "5", "currency": "EUR"}, "itemLocation": {"country": "IT"}}]
+    games = []
+
+    class Spia(dict):
+        def get(self, game, default=None):
+            games.append(game)
+    st = m.run(CFG, ebay=E(), tg=FakeTG(), state=State(str(tmp_path / "s.json")), matchers=Spia(), singles={},
+               log=lambda *a: None)
+    assert st["evaluated"] + st["excluded"] == 1 and games == ["yugioh"]
