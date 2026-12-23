@@ -47,8 +47,13 @@ class Ebay:
             raise EbayError(0, f"rete non raggiungibile ({type(e).__name__})") from e
         if not r.ok:
             raise EbayError(r.status_code, r.text)
-        d = r.json()
-        self._token, self._token_exp = d["access_token"], time.time() + int(d.get("expires_in", 7200))
+        # una risposta inattesa (pagina HTML, campi mancanti) salta le ricerche
+        # di questo giro come gli altri errori eBay, invece di fermare il programma
+        try:
+            d = r.json()
+            self._token, self._token_exp = d["access_token"], time.time() + int(d.get("expires_in", 7200))
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise EbayError(r.status_code, "token eBay non leggibile") from e
         return self._token
 
     def search(self, marketplace, category_id, query, *, auction=False, limit=200, max_price=None,
@@ -78,7 +83,7 @@ class Ebay:
             raise EbayError(r.status_code, r.text)
         try:
             return r.json().get("itemSummaries", []) or []
-        except ValueError as e:
+        except (ValueError, AttributeError) as e:
             raise EbayError(r.status_code, "risposta non leggibile") from e
 
 

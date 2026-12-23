@@ -42,6 +42,10 @@ class State:
         limit = time.time() - KEEP_DAYS * 86400
         self.data["seen"] = {k: v for k, v in self.data["seen"].items() if v.get("t", 0) >= limit}
         os.makedirs(os.path.dirname(self.path) or ".", exist_ok=True)
-        with open(self.path, "w", encoding="utf-8") as f:
+        # file temporaneo e poi sostituzione in un colpo solo: un giro interrotto
+        # a metà scrittura non lascia un seen.json troncato
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(self.data, f, separators=(",", ":"), sort_keys=True)
             f.write("\n")
+        os.replace(tmp, self.path)

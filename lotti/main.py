@@ -1,5 +1,4 @@
 """Esecuzione completa: ricerca su eBay → valutazione → notifica."""
-import os
 import time
 
 import yaml
@@ -134,9 +133,11 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     # errore di permessi eBay: avvisa su Telegram al massimo ogni 6 ore
     if api_error and getattr(api_error, "status", 0) in (401, 403) and not dry_run:
         if time.time() - state.data.get("last_api_alert", 0) > 6 * 3600:
-            tg.send("⚠️ eBay rifiuta le ricerche (" + str(api_error.status) + "). Controlla le chiavi e "
-                    "l'abilitazione della Browse API: vedi README, 'Limiti da conoscere'.")
-            state.data["last_api_alert"] = int(time.time())
+            # la chat generale, o quella di un gioco se c'è solo quella
+            chat = next((g for g in ("default", "pokemon", "yugioh") if tg.configured(g)), "default")
+            if tg.send("⚠️ eBay rifiuta le ricerche (" + str(api_error.status) + "). Controlla le chiavi e "
+                       "l'abilitazione della Browse API: vedi README, 'Limiti da conoscere'.", game=chat):
+                state.data["last_api_alert"] = int(time.time())
     if not dry_run:
         state.save()
     top = sorted(reasons.items(), key=lambda kv: -kv[1])[:8]

@@ -74,7 +74,7 @@ SEALED = [r"booster ?box", r"\bdisplay\b", r"\betb\b", r"elite trainer", r"sigil
           r"\bsealed\b", r"scelle\w*", r"sellad\w*", r"\bbooster\b", r"\bbustine\b(?! protettive)", r"\bbuste\b",
           r"blister", r"collection box", r"\btins?\b", r"structure deck", r"\bcase\b"]
 DAMAGED = [r"rovinat\w*", r"danneggiat\w*", r"usurat\w*", r"beschadigt", r"bespielt", r"\bplayed\b",
-           r"\bpoor\b", r"\bdamaged\b", r"abime\w*", r"danad\w*", r"\bhp\b", r"heavily"]
+           r"\bpoor\b", r"\bdamaged\b", r"abime\w*", r"danad\w*", r"(?<!\d)(?<!\d )\bhp\b(?! ?\d)", r"heavily"]
 
 # Lingua delle carte dichiarata nel titolo (italiano, inglese, tedesco, francese, spagnolo)
 LANGUAGE = {
@@ -88,7 +88,7 @@ LANGUAGE = {
                 r"-en\d{3}\b"],
     "german": [r"\bdeutsch\w*", r"\bgerman\b", r"tedesc\w*", r"allemand\w*", r"\baleman\w*", r"\bdt\.?\b",
                r"-de\d{3}\b", r"\bger\b"],
-    "french": [r"francais\w*", r"\bfrench\b", r"frances\w*", r"franzosisch\w*", r"\bvf\b", r"\bfra\b",
+    "french": [r"francais\w*", r"\bfrench\b", r"frances\w*", r"franzosisch\w*", r"\bvf\b",
                r"-fr\d{3}\b"],
     "spanish": [r"espanol\w*", r"\bspanish\b", r"spagnol\w*", r"spanisch\w*", r"espagnol\w*", r"castellano",
                 r"-sp\d{3}\b", r"\besp\b"],

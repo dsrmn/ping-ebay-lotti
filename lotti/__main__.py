@@ -12,7 +12,6 @@ import sys
 from . import main as m
 from .notify import Telegram, format_message
 from .refdata import prices
-from .valuation import is_deal
 
 
 def cmd_analyze(a, cfg):
