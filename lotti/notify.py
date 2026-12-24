@@ -38,11 +38,13 @@ def format_message(lst, v, drop_from=None, preview=False) -> str:
     lines.append(f"📈 Valore stimato {eur(v.value)} → utile netto ≈ <b>{eur(v.profit)}</b> (×{ratio})")
     conf = f"🎯 Affidabilità stima: {v.confidence_label}"
     if v.notes:
-        conf += " (" + ", ".join(v.notes[:3]) + ")"
+        conf += " (" + ", ".join(v.notes[:5]) + ")"
     lines.append(html.escape(conf))
     if v.lines:
         parts = ([f"{v.count:,} carte".replace(",", ".")] if v.count and v.count > 1 else []) + [d for d, _ in v.lines]
         lines.append("🃏 " + html.escape(" · ".join(parts)))
+    if lst.listed:
+        lines.append("📋 Nella tua lista: " + html.escape(", ".join(x.title() if x.islower() else x for x in lst.listed[:6])))
     seller = []
     if lst.seller_pct is not None:
         seller.append(f"{lst.seller_pct:.1f}%".replace(".", ","))

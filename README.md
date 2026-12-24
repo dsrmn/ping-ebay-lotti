@@ -67,7 +67,12 @@ Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da 
   (rarità Double Rare e superiori, set inglesi e giapponesi). Le carte giapponesi si valutano solo con il prezzo di una stampa
   giapponese: la numerazione è diversa da quella inglese. Carte coreane e cinesi: prezzo inglese
   o giapponese × 0,5 / × 0,4.
-- **Yu-Gi-Oh!**: la carta si riconosce dal **codice di stampa** ("MACR-EN036"). Il riferimento è il
+- **Yu-Gi-Oh!**: solo **stampe retro delle carte nella lista di `ping-carte`** (vedi "Yu-Gi-Oh! retro"),
+  riconosciute dal **codice di stampa** ("TAEV-EN012"). Il riferimento è il prezzo di quella stampa raccolto da
+  `ping-carte` su Cardtrader (mediana di 30 giorni) × 0,85. Se il titolo non dice rarità o edizione vale la
+  versione più economica. La condizione scritta nel titolo riduce il valore (LP 85%, MP 70%, HP 55%, danneggiata
+  40%). **Solo stampe inglesi**.
+- Con `retro_only: false` tornano tutte le carte Yu-Gi-Oh!. In quel caso il riferimento è il
   prezzo YGOPRODeck di quella stampa (TCGplayer, in dollari) × 0,92 per l'euro × 0,75 per prudenza,
   con affidabilità "media". **Solo stampe inglesi**: per le edizioni italiane, europee e asiatiche dei
   vecchi set il prezzo americano è completamente diverso (es. RP01-IT, TP8-IT valutate centinaia di euro),
@@ -99,6 +104,19 @@ in Italia, quindi al costo si aggiungono:
 - Le singole **Yu-Gi-Oh! giapponesi** restano escluse (vedi sopra).
 
 Esempio, una carta: 60 € + 10 € di spedizione + 20,02 € di inoltro → 5 € di diritti + 20,90 € di IVA → costo **115,92 €**.
+
+## Yu-Gi-Oh! retro
+
+Il bot si concentra sui Pokémon: ne legge fino a 3 pagine per ricerca (`pages`) e manda prima i loro messaggi.
+Di Yu-Gi-Oh! tiene solo (`games.yugioh.retro_only`):
+
+- **singole**: carte nella lista di `ping-carte` (le più giocate in Edison e HAT), in stampe di set usciti entro
+  `retro_until` (31/7/2014, fine del formato HAT);
+- **lotti**: il titolo nomina una carta della lista, un set retro (nome o sigla, es. "TDGS"), un anno fino al 2014
+  o un formato retro (Goat, Edison, HAT, vintage…).
+
+La lista si aggiorna da sola ogni giorno: se la cambi in `ping-carte`, cambia anche qui. Il messaggio mostra con 📋
+le carte della lista trovate.
 
 ## Lingue
 
@@ -156,8 +174,8 @@ italiano, americano o giapponese resta.
 
 ## Limiti
 
-- **API eBay**: 5.000 chiamate al giorno; un giro ne usa 24, cioè 1.152 al giorno ogni 30
-  minuti e 2.304 ogni 15.
+- **API eBay**: 5.000 chiamate al giorno; un giro ne usa al massimo 48
+  (36 Pokémon, 12 Yu-Gi-Oh!), cioè 2.304 al giorno ogni 30 minuti e 4.608 ogni 15. Non farlo partire più spesso.
   Se la Browse API non è abilitata per il tuo keyset eBay risponde 403: la Verifica lo dice e il bot avvisa su Telegram al massimo ogni 6 ore.
 - **Solo il titolo**: descrizioni e foto non vengono lette. Un lotto ottimo con titolo generico non viene
   segnalato.

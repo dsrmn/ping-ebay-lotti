@@ -1,13 +1,18 @@
 # Impostazioni di ping-ebay-lotti. Tutti i valori in euro.
 
-games:
+games:                        # in ordine di priorità: i messaggi del primo gioco partono per primi
   pokemon:
     enabled: true
+    pages: 3                  # pagine da 200 annunci lette per ogni ricerca
     query: "pokemon"          # parola cercata su eBay
     # lotti messi per sbaglio nella categoria delle singole: (a, b) = una qualsiasi di queste parole
     lot_query: "pokemon (lot, lots, bundle, bulk)"
   yugioh:
     enabled: true
+    # solo retro: singole = stampe retro delle carte nella lista di ping-carte (Edison + HAT);
+    # lotti = nominano una carta della lista, un set retro o un formato retro
+    retro_only: true
+    retro_until: "2014-07-31" # set usciti fino a questa data (fine del formato HAT)
     query: "yugioh"
     lot_query: "yugioh (lot, lots, bundle, bulk)"
 
@@ -49,7 +54,7 @@ search:
   auctions:
     enabled: true
     max_hours_left: 12        # solo aste che chiudono entro 12 ore
-  max_api_calls_per_run: 50
+  max_api_calls_per_run: 60
 
 # Carte singole (categoria eBay "GCC: carte singole")
 singles:
@@ -59,7 +64,8 @@ singles:
   min_profit_eur: 10          # utile netto minimo per una singola
   min_ratio: 1.5              # valore stimato / costo
   condition_factor: 0.9       # la carta vale il 90% del minimo Cardmarket (condizione incerta)
-  usd_to_eur: 0.92
+  ygo_cardtrader_factor: 0.85 # Yu-Gi-Oh! retro: prezzo Cardtrader di ping-carte -> rivendita Cardmarket
+  usd_to_eur: 0.92            # questa riga e la prossima servono solo con retro_only: false
   ygo_tcgplayer_factor: 0.75  # Yu-Gi-Oh!: prezzo TCGplayer (USA) -> stima Cardmarket prudente
 
 # Solo annunci di carte in queste lingue
