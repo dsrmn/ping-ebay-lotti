@@ -200,4 +200,4 @@ def test_domestic_search_context():
     eb._token, eb._token_exp = "t", 9e12
     m.market_search(eb, JP, "183454", "pokemon", {"USD": 0.8}, ship_to="JP")
     assert "deliveryCountry:JP" in seen["params"]["filter"]
-    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country=JP"
+    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DJP"

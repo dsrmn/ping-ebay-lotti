@@ -100,7 +100,7 @@ def test_american_postal_code_reaches_ebay():
     eb._token, eb._token_exp = "t", 9e12
     us = next(mp for mp in CFG["marketplaces"] if mp.get("ship_to") == "US")
     m.market_search(eb, us, LOTS, "pokemon", {"USD": 0.9})
-    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country=US,zip=19701"
+    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DUS%2Czip%3D19701"
     assert "itemLocationCountry:US,deliveryCountry:US" in seen["params"]["filter"]
     m.market_search(eb, CFG["marketplaces"][0], LOTS, "pokemon", {})
-    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country=IT,zip=00100"
+    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DIT%2Czip%3D00100"

@@ -5,6 +5,7 @@ Documentazione: https://developer.ebay.com/api-docs/buy/browse/resources/item_su
 import base64
 import os
 import time
+from urllib.parse import quote
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -67,12 +68,12 @@ class Ebay:
         params = {"q": query, "category_ids": category_id, "limit": min(limit, 200),
                   "sort": "endingSoonest" if auction else "newlyListed", "filter": ",".join(filters)}
         abroad = ship_to != "IT"             # la spedizione va calcolata verso quel Paese, non al tuo CAP
-        ctx = f"contextualLocation=country={ship_to if abroad else COUNTRY.get(marketplace, 'IT')}"
+        ctx = f"country={ship_to if abroad else COUNTRY.get(marketplace, 'IT')}"
         zip_code = postal_code or (None if abroad else self.postal_code)
         if zip_code:
             ctx += f",zip={zip_code}"
         headers = {"Authorization": f"Bearer {self.token()}", "X-EBAY-C-MARKETPLACE-ID": marketplace,
-                   "X-EBAY-C-ENDUSERCTX": ctx, "Accept-Language": "it-IT"}
+                   "X-EBAY-C-ENDUSERCTX": "contextualLocation=" + quote(ctx, safe=""), "Accept-Language": "it-IT"}
         self.calls += 1
         # una connessione caduta o lenta (o una risposta non JSON) diventa un errore
         # eBay come gli altri: si salta solo questa ricerca, non tutto il giro
