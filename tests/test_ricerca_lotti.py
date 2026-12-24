@@ -1,4 +1,4 @@
-"""Lotti: solo in Italia spediti in Italia, oppure negli USA spediti negli USA."""
+"""Si cerca solo negli USA (spediti negli USA) e in Giappone (spediti in Giappone)."""
 import os
 import sys
 
@@ -29,7 +29,7 @@ class Ebay:
     def search(self, mp, cat, q, auction=False, item_country=None, ship_to="IT", **kw):
         self.calls += 1
         self.asked.append((mp, cat, item_country, ship_to))
-        return [] if auction or q != "pokemon" else self.answers.get((mp, cat, item_country), [])
+        return [] if auction or not q.startswith("pokemon") else self.answers.get((mp, cat, item_country), [])
 
 
 class TG:
@@ -51,15 +51,10 @@ def go(tmp_path, answers):
     return eb, tg, stats
 
 
-def test_lot_searches_are_only_italy_and_usa(tmp_path):
+def test_searches_only_usa_and_japan(tmp_path):
     eb, _, _ = go(tmp_path, {})
-    assert {a for a in eb.asked if a[1] == LOTS} == {("EBAY_IT", LOTS, "IT", "IT"), ("EBAY_US", LOTS, "US", "US")}
-    assert {a[0] for a in eb.asked if a[1] == SINGLES} == {"EBAY_IT", "EBAY_DE", "EBAY_FR", "EBAY_ES", "EBAY_US"}
-
-
-def test_italian_lot(tmp_path):
-    _, tg, _ = go(tmp_path, {("EBAY_IT", LOTS, "IT"): [item("1", "IT")]})
-    assert len(tg.sent) == 1 and "45,00 €" in tg.sent[0] and "import" not in tg.sent[0] and "📦" not in tg.sent[0]
+    assert set(eb.asked) == {("EBAY_US", c, p, p) for c in (LOTS, SINGLES) for p in ("US", "JP")}
+    assert eb.calls == 24 < CFG["search"]["max_api_calls_per_run"]
 
 
 def test_american_lot_includes_forwarding_and_import(tmp_path):
@@ -69,16 +64,24 @@ def test_american_lot_includes_forwarding_and_import(tmp_path):
     assert "📦 Spedizione a un indirizzo in US, poi inoltro in Italia" in tg.sent[0]
 
 
-@pytest.mark.parametrize("country,sent", [("IT", 1), ("DE", 0), ("US", 0), ("GB", 0)])
-def test_lot_listed_among_singles(tmp_path, country, sent):
-    _, tg, _ = go(tmp_path, {("EBAY_IT", SINGLES, None): [item("1", country)]})
-    assert len(tg.sent) == sent
+def test_japanese_lot_listed_among_singles(tmp_path):
+    lot = item("1", "JP", "USD", title="Lot 1500 pokemon cards japanese 40 ex 15 full art 5 alt art", price="10.00")
+    _, tg, _ = go(tmp_path, {("EBAY_US", SINGLES, "JP"): [lot]})
+    assert len(tg.sent) == 1 and "indirizzo in JP" in tg.sent[0]
 
 
-def test_american_single_among_lots_is_skipped(tmp_path):
-    single = item("1", "US", "USD", title="Charizard ex 199/165 english pokemon card")
-    _, _, stats = go(tmp_path, {("EBAY_US", LOTS, "US"): [single]})
-    assert stats["evaluated"] == 0 and stats["excluded"] == 1
+def only(country, kind):
+    mps = [dict(mp, only=kind, ship_to=country) for mp in CFG["marketplaces"][:1]]
+    return mps[0], m.lot_countries(dict(CFG, marketplaces=mps))
+
+
+def test_only_option_keeps_kinds_apart():
+    from lotti.valuation import Listing
+    us = Listing(title="x", price=1, country="US", ship_to="US")
+    mp, frm = only("US", "lots")
+    assert m.wrong_place(mp, us, True, frm) and not m.wrong_place(mp, us, False, frm)
+    mp, frm = only("US", "singles")
+    assert m.wrong_place(mp, us, False, frm) and not m.wrong_place(mp, us, True, frm)
 
 
 def test_delivery_context():
@@ -102,7 +105,7 @@ def test_delivery_context():
     m.market_search(eb, us, LOTS, "pokemon", {"USD": 0.9})
     assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DUS"
     assert "itemLocationCountry:US,deliveryCountry:US" in seen["params"]["filter"]
-    m.market_search(eb, CFG["marketplaces"][0], LOTS, "pokemon", {})
+    m.market_search(eb, {"id": "EBAY_IT"}, LOTS, "pokemon", {})
     assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DIT%2Czip%3D00100"
 
 

@@ -39,7 +39,6 @@ class Listing:
     item_id: str = ""
     single: bool = False
     import_costs: float = 0.0          # IVA, dazio e gestione doganale stimati (fuori UE)
-    domestic_only: bool = False        # il venditore spedisce solo nel suo Paese (es. Giappone)
     ship_to: str = "IT"                # Paese in cui arriva il pacco del venditore
     forwarding: float = 0.0            # inoltro stimato verso l'Italia, se ship_to non è l'Italia
     shipping_estimated: bool = False   # spedizione non indicata, usata quella di config.import

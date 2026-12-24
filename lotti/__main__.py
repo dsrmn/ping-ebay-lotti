@@ -78,9 +78,12 @@ def cmd_check(cfg):
                 continue
             for game, g in cfg["games"].items():
                 if g.get("enabled"):
-                    singles_cat = cfg.get("singles", {}).get("category_id", "183454")
-                    items = m.market_search(eb, mp, singles_cat if mp.get("only") == "singles" else mp["category_id"],
-                                            g["query"], rates, limit=200)
+                    items = m.market_search(eb, mp, mp["category_id"], g["query"], rates, limit=200)
+                    if g.get("lot_query"):
+                        extra = m.market_search(eb, mp, cfg.get("singles", {}).get("category_id", "183454"),
+                                                g["lot_query"], rates, limit=200)
+                        print(f"  {m.market_label(mp)} {game}, lotti fra le singole: {len(extra)} annunci; es. "
+                              + " | ".join(x.get("title", "")[:60] for x in extra[:3]))
                     found = [x for x in (to_listing(it, game, mp["id"], rates) for it in items) if x]
                     places = sorted({x.country or "?" for x in found})
                     print(f"  {m.market_label(mp)} {game}: {len(items)} annunci, senza spedizione indicata "

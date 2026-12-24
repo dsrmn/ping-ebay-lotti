@@ -4,25 +4,20 @@ games:
   pokemon:
     enabled: true
     query: "pokemon"          # parola cercata su eBay
+    # lotti messi per sbaglio nella categoria delle singole: (a, b) = una qualsiasi di queste parole
+    lot_query: "pokemon (lot, lots, bundle, bulk, collection)"
   yugioh:
     enabled: true
     query: "yugioh"
+    lot_query: "yugioh (lot, lots, bundle, bulk, collection)"
 
-# Dove cercare. only: lots = solo lotti, only: singles = solo singole (senza "only": entrambi)
+# Dove cercare: solo USA e Giappone, su eBay.com, con spedizione nel Paese stesso.
 #   item_country: Paese in cui si trova l'oggetto · ship_to: Paese in cui viene spedito (se manca: IT)
 #   category_id: categoria eBay "GCC: lotti misti"
+#   facoltativo only: lots = solo lotti, only: singles = solo singole
 marketplaces:
-  # LOTTI: in Italia spediti in Italia, oppure negli USA spediti negli USA
-  - { id: EBAY_IT, only: lots, category_id: "183455", item_country: IT }
-  - { id: EBAY_US, only: lots, category_id: "183455", item_country: US, ship_to: US, currency: USD }
-  # SINGOLE
-  - { id: EBAY_IT, only: singles }
-  - { id: EBAY_DE, only: singles }
-  - { id: EBAY_FR, only: singles }
-  - { id: EBAY_ES, only: singles }
-  # venditori giapponesi su eBay.com: solo oggetti che si trovano in Giappone
-  - { id: EBAY_US, only: singles, item_country: JP, currency: USD,
-      include_domestic_only: true }   # anche chi spedisce solo in Giappone (serve un servizio di inoltro)
+  - { id: EBAY_US, category_id: "183455", item_country: US, ship_to: US, currency: USD }
+  - { id: EBAY_US, category_id: "183455", item_country: JP, ship_to: JP, currency: USD }
 
 # Cambio per i siti non in euro: BCE del giorno; "fallback" (euro per unità) solo se la BCE non risponde
 fx:

@@ -1,4 +1,5 @@
 """Esecuzione completa: ricerca su eBay → valutazione → notifica."""
+import itertools
 import os
 import time
 
@@ -79,23 +80,6 @@ def market_search(ebay, mp, category_id, query, rates, *, max_price=None, min_pr
                        min_price=round(min_price / rate, 2) if min_price else None, **kw)
 
 
-def domestic_only(to_italy, domestic, limit, auction):
-    """Annunci di `domestic` (spediti nel Paese del venditore) che non vengono spediti in Italia.
-    Se la ricerca verso l'Italia è piena (limit risultati), oltre il suo ultimo annuncio non si può
-    sapere: quelli si saltano, così un oggetto spedito in Italia non passa per "solo Giappone"."""
-    ids = {it.get("itemId") for it in to_italy}
-    out = [it for it in domestic if it.get("itemId") not in ids]
-    if len(to_italy) < min(limit, 200):
-        return out
-    key = "itemEndDate" if auction else "itemCreationDate"
-    dates = [it[key] for it in to_italy if it.get(key)]
-    if not dates:
-        return []
-    if auction:                                       # ordinate per scadenza più vicina
-        return [it for it in out if it.get(key) and it[key] < max(dates)]
-    return [it for it in out if it.get(key) and it[key] > min(dates)]      # dalla più recente
-
-
 def looks_single(p):
     return bool(p.single) or (not p.count and bool(p.number or p.set_code))
 
@@ -127,7 +111,7 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     rates = rates if rates is not None else load_rates(cfg)
     sc = cfg.get("singles", {})
     s, n = cfg["search"], cfg["notify"]
-    stats = {"listings": 0, "excluded": 0, "evaluated": 0, "singles": 0, "deals": 0, "sent": 0, "errors": 0, "domestic_only": 0}
+    stats = {"listings": 0, "excluded": 0, "evaluated": 0, "singles": 0, "deals": 0, "sent": 0, "errors": 0}
     reasons = {}
     deals = []
     seen_now = set()
@@ -141,48 +125,35 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
             if mp.get("currency", "EUR") != "EUR" and mp["currency"] not in rates:
                 log(f"  ! {market_label(mp)}: cambio {mp['currency']} non disponibile, sito saltato")
                 continue
-            kinds = []                                                 # (asta, singole)
+            singles_cat = mp.get("singles_category_id", sc.get("category_id", "183454"))
+            searches = []                                          # (nome, categoria, parole, prezzo minimo)
             if mp.get("only") != "singles":
-                kinds += [(False, False), (True, False)]
+                searches.append(("lotti", mp["category_id"], g["query"], None))
+                if g.get("lot_query"):
+                    searches.append(("lotti fra le singole", singles_cat, g["lot_query"], None))
             if sc.get("enabled") and mp.get("only") != "lots":
-                kinds += [(False, True), (True, True)]
-            for auction, single_search in kinds:
+                searches.append(("singole", singles_cat, g["query"], sc.get("min_price_eur")))
+            for (what, category, query, min_price), auction in itertools.product(searches, (False, True)):
                 if (auction and not s["auctions"]["enabled"]) or (not auction and not s.get("buy_it_now", True)):
                     continue
                 if ebay.calls >= s.get("max_api_calls_per_run", 40):
                     log("  limite di chiamate eBay per questo giro raggiunto")
                     break
                 try:
-                    category = (mp.get("singles_category_id", sc.get("category_id", "183454"))
-                                if single_search else mp["category_id"])
-                    opts = dict(auction=auction, limit=s["limit"], max_price=s.get("max_price_eur"),
-                                max_hours_left=s["auctions"].get("max_hours_left", 12),
-                                min_price=sc.get("min_price_eur") if single_search else None)
-                    items = market_search(ebay, mp, category, g["query"], rates, **opts)
+                    items = market_search(ebay, mp, category, query, rates, auction=auction, limit=s["limit"],
+                                          max_price=s.get("max_price_eur"), min_price=min_price,
+                                          max_hours_left=s["auctions"].get("max_hours_left", 12))
                 except EbayError as e:
                     stats["errors"] += 1
                     api_error = api_error or e
-                    log(f"  ! {market_label(mp)} {game} {'singole' if single_search else 'lotti'} "
+                    log(f"  ! {market_label(mp)} {game} {what} "
                         f"{'aste' if auction else 'compralo subito'}: {e}")
                     continue
-                found = [(it, False) for it in items]
-                if mp.get("item_country") and mp.get("include_domestic_only") \
-                        and ebay.calls < s.get("max_api_calls_per_run", 40):
-                    try:
-                        local = market_search(ebay, mp, category, g["query"], rates,
-                                              ship_to=mp["item_country"], **opts)
-                        found += [(it, True) for it in domestic_only(items, local, s["limit"], auction)]
-                    except EbayError as e:
-                        stats["errors"] += 1
-                        api_error = api_error or e
-                        log(f"  ! {market_label(mp)} {game}, spediti solo in {mp['item_country']}: {e}")
-                for it, only_domestic in found:
+                for it in items:
                     lst = to_listing(it, game, mp["id"], rates)
                     if not lst or lst.item_id in seen_now:
                         continue
-                    lst.domestic_only = only_domestic
-                    lst.ship_to = mp["item_country"] if only_domestic else ships_to(mp)
-                    stats["domestic_only"] += only_domestic
+                    lst.ship_to = ships_to(mp)
                     seen_now.add(lst.item_id)
                     stats["listings"] += 1
                     p = parser.parse(lst.title, game)
@@ -230,7 +201,6 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     log("Motivi di esclusione: " + ", ".join(f"{k} {n}" for k, n in top))
     log(f"Annunci letti: {stats['listings']} · esclusi: {stats['excluded']} · valutati: {stats['evaluated']} "
         f"(di cui singole: {stats['singles']}) · "
-        f"non spediti in Italia: {stats['domestic_only']} · "
         f"occasioni: {stats['deals']} · messaggi: {stats['sent']} · errori eBay: {stats['errors']} · "
         f"chiamate eBay: {ebay.calls}")
     return stats

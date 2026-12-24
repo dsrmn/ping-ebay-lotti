@@ -75,7 +75,7 @@ def test_search_filters():
     m.market_search(eb, JP, "183454", "pokemon", {"USD": 0.8}, max_price=400, min_price=10)
     f = seen["params"]["filter"]
     assert "price:[12.5..500.0],priceCurrency:USD" in f
-    assert "itemLocationCountry:JP" in f and "deliveryCountry:IT" in f
+    assert "itemLocationCountry:JP" in f and "deliveryCountry:JP" in f
     assert seen["headers"]["X-EBAY-C-MARKETPLACE-ID"] == "EBAY_US"
     m.market_search(eb, {"id": "EBAY_IT"}, "183454", "pokemon", {}, max_price=400)
     f = seen["params"]["filter"]
@@ -104,16 +104,16 @@ class FakeTG:
 def test_full_run(tmp_path):
     eb, tg = FakeEbay(), FakeTG()
     m.run(CFG, ebay=eb, tg=tg, state=State(str(tmp_path / "s.json")), matchers={}, singles=INDEX, rates={"USD": 0.9})
-    assert eb.calls == 32 and eb.markets.count(("EBAY_US", "JP")) == 8     # nessuna ricerca tagliata dal limite
+    assert eb.calls == 24 and eb.markets.count(("EBAY_US", "JP")) == 12     # nessuna ricerca tagliata dal limite
     assert len(tg.sent) == 1
-    # 45 + 9 + 5 di diritti = 59, + IVA 22% = 71,98
-    assert "eBay.com" in tg.sent[0] and "import ≈ 17,98 €" in tg.sent[0] and "71,98 €" in tg.sent[0]
+    # 45 + 9 + inoltro 20,02 + 5 di diritti = 79,02, + IVA 22% = 96,40
+    assert "eBay.com" in tg.sent[0] and "inoltro ≈ 20,02 €" in tg.sent[0] and "96,40 €" in tg.sent[0]
 
 
 def test_run_without_rate_skips_market(tmp_path):
     eb = FakeEbay()
     m.run(CFG, ebay=eb, tg=FakeTG(), state=State(str(tmp_path / "s.json")), matchers={}, singles={}, rates={})
-    assert eb.calls == 20 and ("EBAY_US", "JP") not in eb.markets
+    assert eb.calls == 0
 
 
 def test_message_estimated_shipping():
@@ -162,24 +162,6 @@ def test_forwarding_cost():
     lot = Listing(title="Lot 1000 pokemon cards japanese", price=60, shipping=5, country="JP", ship_to="JP")
     evaluate(parse(lot.title, "pokemon"), lot, CFG)
     assert lot.forwarding == 40                       # 20 + 10 × 2
-
-
-def test_domestic_only_run(tmp_path):
-    local = dict(ITEM, itemId="v1|10|0")
-    tg = FakeTG()
-    stats = m.run(CFG, ebay=FakeEbay([local]), tg=tg, state=State(str(tmp_path / "s.json")), matchers={},
-                  singles=INDEX, rates={"USD": 0.9})
-    assert stats["domestic_only"] == 1 and len(tg.sent) == 2
-    assert [("📦 Non spedisce in Italia" in t) for t in tg.sent] == [False, True]
-    assert "inoltro ≈ 20,02 €" in tg.sent[1]
-
-
-def test_domestic_only_window():
-    def it(i, d):
-        return {"itemId": i, "itemCreationDate": d, "itemEndDate": d}
-    italy, local = [it("a", "2026-12-21"), it("b", "2026-12-20")], [it("a", "2026-12-21"), it("c", "2026-12-20T12"), it("d", "2026-12-01")]
-    assert [x["itemId"] for x in m.domestic_only(italy, local, 200, False)] == ["c", "d"]
-    assert [x["itemId"] for x in m.domestic_only(italy, local, 2, False)] == ["c"]      # "d" è troppo vecchio: non si sa
 
 
 def test_domestic_search_context():
