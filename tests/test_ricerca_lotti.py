@@ -79,3 +79,28 @@ def test_american_single_among_lots_is_skipped(tmp_path):
     single = item("1", "US", "USD", title="Charizard ex 199/165 english pokemon card")
     _, _, stats = go(tmp_path, {("EBAY_US", LOTS, "US"): [single]})
     assert stats["evaluated"] == 0 and stats["excluded"] == 1
+
+
+def test_american_postal_code_reaches_ebay():
+    from lotti.ebay import Ebay as RealEbay
+    seen = {}
+
+    class R:
+        ok = True
+
+        def json(self):
+            return {}
+
+    class S:
+        def get(self, url, params, headers, timeout):
+            seen.update(params=params, headers=headers)
+            return R()
+
+    eb = RealEbay("a", "b", postal_code="00100", session=S())
+    eb._token, eb._token_exp = "t", 9e12
+    us = next(mp for mp in CFG["marketplaces"] if mp.get("ship_to") == "US")
+    m.market_search(eb, us, LOTS, "pokemon", {"USD": 0.9})
+    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country=US,zip=19701"
+    assert "itemLocationCountry:US,deliveryCountry:US" in seen["params"]["filter"]
+    m.market_search(eb, CFG["marketplaces"][0], LOTS, "pokemon", {})
+    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country=IT,zip=00100"

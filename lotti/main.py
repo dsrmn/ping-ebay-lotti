@@ -74,6 +74,8 @@ def market_search(ebay, mp, category_id, query, rates, *, max_price=None, min_pr
     cur = mp.get("currency", "EUR")
     rate = 1 if cur == "EUR" else rates[cur]
     kw.setdefault("ship_to", ships_to(mp))
+    if mp.get("postal_code"):
+        kw["postal_code"] = str(mp["postal_code"])
     return ebay.search(mp["id"], category_id, query, currency=cur, item_country=mp.get("item_country"),
                        max_price=round(max_price / rate, 2) if max_price else None,
                        min_price=round(min_price / rate, 2) if min_price else None, **kw)

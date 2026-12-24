@@ -83,6 +83,8 @@ Solo due casi (`only: lots` in `marketplaces`):
 - **negli USA, spediti negli USA** (eBay.com). Per rivenderli su Cardmarket vanno portati in Italia, quindi al
   costo si aggiungono inoltro (stima: 20 € + 2 € ogni 100 carte, `import.forwarding.US`) e importazione
   (vedi sotto). Il messaggio lo segnala con 📦.
+  La spedizione interna è calcolata verso il CAP `postal_code` (19701, Delaware, solo come esempio): metti quello
+  del tuo indirizzo americano.
 
 Un lotto di un altro Paese trovato fra le carte singole viene scartato ("fuori dai Paesi scelti").
 
