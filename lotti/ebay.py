@@ -87,6 +87,15 @@ class Ebay:
             raise EbayError(r.status_code, "risposta non leggibile") from e
 
 
+def _int(value):
+    """Numero intero da un campo eBay; None se manca o non è un numero
+    (un valore strano non deve fermare tutto il giro)."""
+    try:
+        return int(float(value)) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
+
+
 def _money(obj):
     try:
         return float(obj.get("value")) if obj else None
@@ -126,8 +135,8 @@ def to_listing(item: dict, game: str, marketplace: str) -> Listing | None:
         pct = None
     return Listing(
         title=item.get("title", ""), price=price, shipping=shipping, game=game, auction=auction,
-        bids=int(item.get("bidCount") or 0), hours_left=hours_left,
-        seller=seller.get("username", ""), seller_feedback=seller.get("feedbackScore"), seller_pct=pct,
+        bids=_int(item.get("bidCount")) or 0, hours_left=hours_left,
+        seller=seller.get("username", ""), seller_feedback=_int(seller.get("feedbackScore")), seller_pct=pct,
         country=(item.get("itemLocation") or {}).get("country", ""), marketplace=marketplace,
         url=item.get("itemWebUrl", ""), image=(item.get("image") or {}).get("imageUrl", ""),
         item_id=item.get("itemId", ""),

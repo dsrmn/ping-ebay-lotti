@@ -251,6 +251,14 @@ def test_run_api_error_alert(tmp_path):
     assert tg2.sent == []           # al massimo un avviso ogni 6 ore
 
 
+def test_to_listing_odd_numbers():
+    odd = dict(ITEM, bidCount="?", seller={"username": "a", "feedbackScore": "1234", "feedbackPercentage": "99.5"})
+    lst = to_listing(odd, "pokemon", "EBAY_IT")
+    assert lst.bids == 0 and lst.seller_feedback == 1234
+    lst2 = to_listing(dict(ITEM, seller={"username": "a", "feedbackScore": "n/d"}), "pokemon", "EBAY_IT")
+    assert lst2.seller_feedback is None
+
+
 def test_state_keeps_only_fingerprints(tmp_path):
     st = State(str(tmp_path / "seen.json"))
     st.remember("v1|123|0", 95)
