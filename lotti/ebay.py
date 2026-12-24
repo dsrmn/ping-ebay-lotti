@@ -5,6 +5,7 @@ Documentazione: https://developer.ebay.com/api-docs/buy/browse/resources/item_su
 import base64
 import os
 import time
+from urllib.parse import quote
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -52,21 +53,25 @@ class Ebay:
         return self._token
 
     def search(self, marketplace, category_id, query, *, auction=False, limit=200, max_price=None,
-               max_hours_left=12, min_price=None):
-        """Inserzioni più recenti (Compralo Subito) o in scadenza (aste), come dict eBay."""
+               max_hours_left=12, min_price=None, item_country=None, currency="EUR", ship_to="IT"):
+        """Inserzioni più recenti (Compralo Subito) o in scadenza (aste), come dict eBay.
+        item_country: solo oggetti che si trovano in quel Paese e spediti in ship_to."""
         filters = ["buyingOptions:{AUCTION}" if auction else "buyingOptions:{FIXED_PRICE}"]
         if max_price or min_price:
-            filters.append(f"price:[{min_price or ''}..{max_price or ''}],priceCurrency:EUR")
+            filters.append(f"price:[{min_price or ''}..{max_price or ''}],priceCurrency:{currency}")
+        if item_country:
+            filters.append(f"itemLocationCountry:{item_country},deliveryCountry:{ship_to}")
         if auction:
             end = (datetime.now(timezone.utc) + timedelta(hours=max_hours_left)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
             filters.append(f"itemEndDate:[..{end}]")
         params = {"q": query, "category_ids": category_id, "limit": min(limit, 200),
                   "sort": "endingSoonest" if auction else "newlyListed", "filter": ",".join(filters)}
-        ctx = f"contextualLocation=country={COUNTRY.get(marketplace, 'IT')}"
-        if self.postal_code:
+        abroad = ship_to != "IT"             # la spedizione va calcolata verso quel Paese, non al tuo CAP
+        ctx = f"country={ship_to if abroad else COUNTRY.get(marketplace, 'IT')}"
+        if self.postal_code and not abroad:
             ctx += f",zip={self.postal_code}"
         headers = {"Authorization": f"Bearer {self.token()}", "X-EBAY-C-MARKETPLACE-ID": marketplace,
-                   "X-EBAY-C-ENDUSERCTX": ctx, "Accept-Language": "it-IT"}
+                   "X-EBAY-C-ENDUSERCTX": "contextualLocation=" + quote(ctx, safe=""), "Accept-Language": "it-IT"}
         self.calls += 1
         # una connessione caduta o lenta (o una risposta non JSON) diventa un errore
         # eBay come gli altri: si salta solo questa ricerca, non tutto il giro
@@ -89,21 +94,25 @@ def _money(obj):
         return None
 
 
-def to_listing(item: dict, game: str, marketplace: str) -> Listing | None:
-    """Converte un risultato eBay in Listing (None se non in euro o senza prezzo)."""
+def to_listing(item: dict, game: str, marketplace: str, rates: dict | None = None) -> Listing | None:
+    """Converte un risultato eBay in Listing, con gli importi in euro. rates: {"USD": euro per dollaro}.
+    None se manca il prezzo o non si conosce il cambio della valuta."""
+    rates = {**(rates or {}), "EUR": 1.0}
     auction = "AUCTION" in (item.get("buyingOptions") or []) and "FIXED_PRICE" not in (item.get("buyingOptions") or [])
     price_obj = item.get("currentBidPrice") if auction and item.get("currentBidPrice") else item.get("price")
-    if not price_obj or price_obj.get("currency") != "EUR":
+    if not price_obj or price_obj.get("currency") not in rates:
         return None
     price = _money(price_obj)
     if price is None:
         return None
+    price = round(price * rates[price_obj["currency"]], 2)
     shipping = None
     for opt in item.get("shippingOptions") or []:
         cost = opt.get("shippingCost")
-        if cost and cost.get("currency") == "EUR":
+        if cost and cost.get("currency") in rates:
             val = _money(cost)
             if val is not None:
+                val = round(val * rates[cost["currency"]], 2)
                 shipping = val if shipping is None else min(shipping, val)
         elif opt.get("shippingCostType") == "FREE":
             shipping = 0.0

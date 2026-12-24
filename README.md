@@ -1,7 +1,7 @@
 # ping-ebay-lotti
 
-Bot che controlla **lotti e carte singole Pokémon e Yu-Gi-Oh!** su eBay (Italia, Germania, Francia,
-Spagna), stima quanto valgono rivendendo le carte su Cardmarket e manda su **Telegram** solo gli annunci
+Bot che controlla **lotti e carte singole Pokémon e Yu-Gi-Oh!** su eBay.com, **in Giappone e negli USA**,
+stima quanto valgono rivendendo le carte su Cardmarket e manda su **Telegram** solo gli annunci
 con un utile netto stimato interessante. Solo carte **italiane, inglesi, giapponesi, coreane e cinesi**. Progetto separato da `ping-carte` e `ping-pokemon`:
 repository, bot Telegram e secret propri.
 
@@ -64,7 +64,8 @@ Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da 
 
 - **Pokémon**: la carta si riconosce da **nome + numero di collezione** ("Charizard ex 199/165").
   Il riferimento è il prezzo minimo Cardmarket di quella stampa, dall'elenco carte di `ping-pokemon`
-  (rarità Double Rare e superiori, set inglesi e giapponesi). Carte coreane e cinesi: prezzo inglese
+  (rarità Double Rare e superiori, set inglesi e giapponesi). Le carte giapponesi si valutano solo con il prezzo di una stampa
+  giapponese: la numerazione è diversa da quella inglese. Carte coreane e cinesi: prezzo inglese
   o giapponese × 0,5 / × 0,4.
 - **Yu-Gi-Oh!**: la carta si riconosce dal **codice di stampa** ("MACR-EN036"). Il riferimento è il
   prezzo YGOPRODeck di quella stampa (TCGplayer, in dollari) × 0,92 per l'euro × 0,75 per prudenza,
@@ -73,6 +74,31 @@ Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da 
   quindi non vengono valutate. I lotti Yu-Gi-Oh! di tutte le lingue ammesse restano valutati.
 - Valore = riferimento × 0,9 (condizione incerta). Notifica se utile ≥ 10 € e valore/costo ≥ 1,5.
 - Non vengono valutate le carte **gradate** (PSA, BGS, CGC…) né quelle che non si riconoscono con certezza.
+
+## Dove cerca
+
+Solo su eBay.com e solo in due casi (`marketplaces` in `config.yaml`). In Europa non cerca nulla.
+
+- oggetti **negli USA, spediti negli USA**;
+- oggetti **in Giappone, spediti in Giappone**.
+
+Per ogni Paese legge la categoria dei lotti, i lotti finiti nella categoria delle singole (`lot_query`: lot, lots,
+bundle, bulk) e le singole (`singles.enabled: false` per non averle).
+
+Servono un indirizzo in quel Paese o un servizio di inoltro. Per rivendere su Cardmarket le carte vanno portate
+in Italia, quindi al costo si aggiungono:
+
+- **Inoltro**: stima di 20 € + 2 € ogni 100 carte (`import.forwarding`). Correggila con le tariffe del tuo servizio.
+- **Spedizione interna**: spesso eBay non la comunica; il bot conta 5 € + 1 € ogni 100 carte, lo scrive nel
+  messaggio ("non indicata, stimo …") e abbassa l'affidabilità.
+- **Cambio**: dollari e yen convertiti con il cambio BCE del giorno + 3% di ricarico (`fx` in `config.yaml`).
+- **Importazione**: al costo si aggiungono 3 € di dazio, 2 € di tariffa UE e IVA 22% su prezzo,
+  spedizione e diritti. Sopra 150 € di merce il dazio fisso è sostituito da una stima (3% + 15 € di
+  pratica del corriere). Nel messaggio la voce è `+ import ≈ …`. Valori nella sezione `import`.
+- Se eBay ha già incluso l'IVA nel prezzo mostrato, il bot la conta due volte: l'utile reale è più alto.
+- Le singole **Yu-Gi-Oh! giapponesi** restano escluse (vedi sopra).
+
+Esempio, una carta: 60 € + 10 € di spedizione + 20,02 € di inoltro → 5 € di diritti + 20,90 € di IVA → costo **115,92 €**.
 
 ## Lingue
 
@@ -117,7 +143,7 @@ italiano, americano o giapponese resta.
 |---|---|
 | meno messaggi, solo affari grossi | `min_profit_eur: 30`, `min_ratio: 2` |
 | più messaggi | `min_profit_eur: 10`, `min_ratio: 1.4`, `min_confidence: 0.4` |
-| solo l'Italia | lascia solo `EBAY_IT` in `marketplaces` |
+| niente Giappone / niente USA | togli la voce con `item_country: JP` / `US` in `marketplaces` |
 | ignorare un venditore | `exclude_sellers: ["nome"]` |
 | scartare certe parole | `exclude_words: ["energie", "deck"]` |
 | dare valore a un nome | `extra_keywords: { "charizard": 8 }` |
@@ -130,9 +156,9 @@ italiano, americano o giapponese resta.
 
 ## Limiti
 
-- **API eBay**: 5.000 chiamate al giorno; un giro ne usa circa 16 (4 siti × 2 giochi × compralo subito
-  e aste). Se la Browse API non è abilitata per il tuo keyset eBay risponde 403: la Verifica lo dice e il
-  bot avvisa su Telegram al massimo ogni 6 ore.
+- **API eBay**: 5.000 chiamate al giorno; un giro ne usa 24, cioè 1.152 al giorno ogni 30
+  minuti e 2.304 ogni 15.
+  Se la Browse API non è abilitata per il tuo keyset eBay risponde 403: la Verifica lo dice e il bot avvisa su Telegram al massimo ogni 6 ore.
 - **Solo il titolo**: descrizioni e foto non vengono lette. Un lotto ottimo con titolo generico non viene
   segnalato.
 - **Prezzi**: aggiornati una volta al giorno; se le fonti non rispondono si usa l'ultima copia salvata.

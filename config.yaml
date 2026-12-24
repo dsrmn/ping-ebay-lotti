@@ -4,16 +4,43 @@ games:
   pokemon:
     enabled: true
     query: "pokemon"          # parola cercata su eBay
+    # lotti messi per sbaglio nella categoria delle singole: (a, b) = una qualsiasi di queste parole
+    lot_query: "pokemon (lot, lots, bundle, bulk)"
   yugioh:
     enabled: true
     query: "yugioh"
+    lot_query: "yugioh (lot, lots, bundle, bulk)"
 
-# Siti eBay e categoria "GCC: lotti misti"
+# Dove cercare: solo USA e Giappone, su eBay.com, con spedizione nel Paese stesso.
+#   item_country: Paese in cui si trova l'oggetto · ship_to: Paese in cui viene spedito (se manca: IT)
+#   category_id: categoria eBay "GCC: lotti misti"
+#   facoltativo only: lots = solo lotti, only: singles = solo singole
 marketplaces:
-  - { id: EBAY_IT, category_id: "183455" }
-  - { id: EBAY_DE, category_id: "183455" }
-  - { id: EBAY_FR, category_id: "183455" }
-  - { id: EBAY_ES, category_id: "183455" }
+  - { id: EBAY_US, category_id: "183455", item_country: US, ship_to: US, currency: USD }
+  - { id: EBAY_US, category_id: "183455", item_country: JP, ship_to: JP, currency: USD }
+
+# Cambio per i siti non in euro: BCE del giorno; "fallback" (euro per unità) solo se la BCE non risponde
+fx:
+  margin_pct: 3               # ricarico tipico di eBay/PayPal/carta sulla conversione
+  fallback: { USD: 0.92, JPY: 0.0055 }
+
+# Costi d'importazione stimati, aggiunti al costo degli oggetti che si trovano in questi Paesi
+import:
+  countries: [JP, US]
+  vat_pct: 22                 # IVA su prezzo + spedizione + diritti
+  handling_eur: 2             # tariffa UE di gestione doganale (dal 1/11/2026)
+  low_value_limit_eur: 150
+  low_value_duty_eur: 3       # dazio fisso UE fino a 150 € (dal 1/7/2026)
+  national_fee_eur: 0         # contributo italiano fino a 150 €: metti 2 se entra in vigore (previsto 1/1/2027)
+  duty_pct: 3                 # sopra 150 €: dazio ordinario, stima prudente
+  clearance_eur: 15           # sopra 150 €: pratica doganale del corriere, stima
+  # oggetti spediti a un indirizzo estero: inoltro in Italia (tariffa + spedizione), stima
+  forwarding:
+    JP: { base_eur: 20, per_100_cards_eur: 2 }
+    US: { base_eur: 20, per_100_cards_eur: 2 }
+  domestic_shipping_eur: 5    # spedizione interna, se l'annuncio non la indica
+  domestic_shipping_per_100_cards_eur: 1   # in più ogni 100 carte
+  default_shipping_eur: 15    # spedizione da usare se l'annuncio non la indica
 
 search:
   limit: 200                  # annunci per ricerca (massimo eBay: 200)
@@ -22,7 +49,7 @@ search:
   auctions:
     enabled: true
     max_hours_left: 12        # solo aste che chiudono entro 12 ore
-  max_api_calls_per_run: 40
+  max_api_calls_per_run: 50
 
 # Carte singole (categoria eBay "GCC: carte singole")
 singles:
