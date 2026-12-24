@@ -63,6 +63,10 @@ def cmd_check(cfg):
         except Exception as e:
             cached, _ = prices.load_cached(game)
             print(f"  {game}: non aggiornati ({e}); copia salvata: {len(cached)} nomi")
+    retro = m.build_retro(cfg, "yugioh")
+    if retro:
+        print(f"  yugioh retro (ping-carte): {len(retro.prints)} stampe con prezzo, {len(retro.sets)} set")
+        ok &= bool(retro.prints)
     print("== eBay")
     eb = Ebay()
     try:

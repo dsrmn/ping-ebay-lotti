@@ -27,6 +27,7 @@ MAX_AGE_H = 30
 PINGPOKEMON_RAW = "https://raw.githubusercontent.com/dsrmn/ping-pokemon/main/"
 YGOPRODECK = "https://db.ygoprodeck.com/api/v7/cardinfo.php"
 ECB_RATES = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+PINGCARTE_RAW = "https://raw.githubusercontent.com/dsrmn/ping-carte/"
 PREMIUM_POKEMON = re.compile(r"\b(ex|gx|v|vmax|vstar|v-union|break|lv\.? ?x|prime|legend|star|δ)$")
 
 
@@ -220,3 +221,26 @@ def get_fx(currencies, fallback, margin_pct=0, session=None):
             print(f"  ! cambio non aggiornato ({e}); uso l'ultimo disponibile")
     rates = {**(fallback or {}), **rates}
     return {c: rates[c] * (1 + margin_pct / 100) for c in currencies if c in rates}
+
+
+def get_retro(retro_until, allow_network=True, session=None):
+    """Lista, set e prezzi retro Yu-Gi-Oh! da ping-carte: cache se recente, altrimenti rete, altrimenti cache."""
+    from ..retro import build
+    data, updated = load_cached("yugioh_retro")
+    if data.get("until") == retro_until and time.time() - updated < MAX_AGE_H * 3600:
+        return data
+    if allow_network:
+        try:
+            parts = []
+            for path in ("main/config.json", "main/cards_index.json", "stato/price_history.json"):
+                r = (session or requests).get(PINGCARTE_RAW + path, timeout=60)
+                r.raise_for_status()
+                parts.append(r.json())
+            fresh = {**build(*parts, retro_until), "until": retro_until}
+            if len(fresh["names"]) < 20 or len(fresh["prints"]) < 100:
+                raise RuntimeError("dati di ping-carte incompleti")
+            _save("yugioh_retro", fresh)
+            return fresh
+        except Exception as e:
+            print(f"  ! lista retro di ping-carte non aggiornata ({e}); uso la copia salvata")
+    return data

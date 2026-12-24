@@ -53,7 +53,8 @@ class Ebay:
         return self._token
 
     def search(self, marketplace, category_id, query, *, auction=False, limit=200, max_price=None,
-               max_hours_left=12, min_price=None, item_country=None, currency="EUR", ship_to="IT"):
+               max_hours_left=12, min_price=None, item_country=None, currency="EUR", ship_to="IT",
+               offset=0):
         """Inserzioni più recenti (Compralo Subito) o in scadenza (aste), come dict eBay.
         item_country: solo oggetti che si trovano in quel Paese e spediti in ship_to."""
         filters = ["buyingOptions:{AUCTION}" if auction else "buyingOptions:{FIXED_PRICE}"]
@@ -67,6 +68,8 @@ class Ebay:
         params = {"q": query, "category_ids": category_id, "limit": min(limit, 200),
                   "sort": "endingSoonest" if auction else "newlyListed", "filter": ",".join(filters)}
         abroad = ship_to != "IT"             # la spedizione va calcolata verso quel Paese, non al tuo CAP
+        if offset:
+            params["offset"] = offset
         ctx = f"country={ship_to if abroad else COUNTRY.get(marketplace, 'IT')}"
         if self.postal_code and not abroad:
             ctx += f",zip={self.postal_code}"

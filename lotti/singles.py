@@ -18,7 +18,8 @@ LANG_TO_TCGDEX = {"japanese": "ja"}
 
 
 class SinglesIndex:
-    def __init__(self, game: str, refs: dict):
+    def __init__(self, game: str, refs: dict, retro=None):
+        self.retro = retro        # Yu-Gi-Oh!: solo stampe retro della lista di ping-carte
         self.game = game
         self.refs = refs or {}
         names = {}
@@ -28,7 +29,7 @@ class SinglesIndex:
         self.names = Matcher(names, min_price=0) if names else None
 
     def __len__(self):
-        return len(self.refs)
+        return len(self.retro.prints) if self.retro else len(self.refs)
 
 
 def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> Valuation:
@@ -85,8 +86,16 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
             # dei vecchi set è completamente diverso, quindi meglio non valutarle
             v.excluded = "Yu-Gi-Oh!: prezzo per stampa affidabile solo per le carte inglesi"
             return v
-        hit = index.refs.get(p.set_code)
-        if hit:
+        hit = index.retro.price(p) if index.retro else index.refs.get(p.set_code)
+        if index.retro and not hit:
+            v.excluded = "Yu-Gi-Oh!: non è una stampa retro della lista"
+            return v
+        if index.retro:
+            name, rarity, euro = hit
+            ref = euro * sc.get("ygo_cardtrader_factor", 0.85)
+            label = f"{name} {p.set_code} ({rarity})"
+            lst.listed = [name]
+        elif hit:
             name, usd, rarity = hit
             ref = usd * sc.get("usd_to_eur", 0.92) * sc.get("ygo_tcgplayer_factor", 0.75)
             if lang in ("japanese", "korean", "chinese"):
@@ -105,7 +114,10 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
     v.count = 1
 
     c = 1.0
-    if index.game == "yugioh":
+    if index.retro:
+        c -= 0.1
+        v.notes.append("prezzo di quella stampa da ping-carte (Cardtrader)")
+    elif index.game == "yugioh":
         c -= 0.35
         v.notes.append("prezzo da TCGplayer (USA) convertito")
     if lst.auction:

@@ -43,6 +43,8 @@ def format_message(lst, v, drop_from=None, preview=False) -> str:
     if v.lines:
         parts = ([f"{v.count:,} carte".replace(",", ".")] if v.count and v.count > 1 else []) + [d for d, _ in v.lines]
         lines.append("🃏 " + html.escape(" · ".join(parts)))
+    if lst.listed:
+        lines.append("📋 Nella tua lista: " + html.escape(", ".join(x.title() if x.islower() else x for x in lst.listed[:6])))
     seller = []
     if lst.seller_pct is not None:
         seller.append(f"{lst.seller_pct:.1f}%".replace(".", ","))

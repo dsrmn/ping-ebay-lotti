@@ -9,6 +9,7 @@ from .ebay import Ebay, EbayError, to_listing
 from .matcher import Matcher
 from .notify import Telegram, format_message
 from .refdata import prices
+from .retro import Retro
 from .singles import SinglesIndex, evaluate_single, is_single_deal
 from .state import State
 from .valuation import evaluate, is_deal
@@ -29,10 +30,18 @@ def build_matchers(cfg, allow_network=True):
     return out
 
 
+def build_retro(cfg, game, allow_network=True):
+    """Filtro retro + lista di ping-carte, se attivo per il gioco (games.<gioco>.retro_only)."""
+    g = cfg["games"].get(game, {})
+    if not g.get("enabled") or not g.get("retro_only"):
+        return None
+    return Retro(prices.get_retro(str(g.get("retro_until", "2014-07-31")), allow_network))
+
+
 def build_singles(cfg, allow_network=True):
     if not cfg.get("singles", {}).get("enabled"):
         return {}
-    return {game: SinglesIndex(game, prices.get_singles(game, allow_network))
+    return {game: SinglesIndex(game, prices.get_singles(game, allow_network), build_retro(cfg, game, allow_network))
             for game, g in cfg["games"].items() if g.get("enabled")}
 
 
@@ -96,6 +105,11 @@ def value_listing(p, lst, cfg, matcher=None, singles=None):
         v = evaluate_single(p, lst, cfg, singles)
         return v, is_single_deal(v, cfg)
     v = evaluate(p, lst, cfg, matcher)
+    retro = getattr(singles, "retro", None)
+    if retro and not v.excluded:
+        lst.listed = retro.cards_in(p)
+        if not lst.listed and not retro.is_retro(p):
+            v.excluded = "Yu-Gi-Oh!: lotto senza carte della lista né set retro"
     return v, is_deal(v, cfg)
 
 
@@ -146,16 +160,25 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                 if ebay.calls >= s.get("max_api_calls_per_run", 40):
                     log("  limite di chiamate eBay per questo giro raggiunto")
                     break
+                items = []
                 try:
-                    items = market_search(ebay, mp, category, query, rates, auction=auction, limit=s["limit"],
-                                          max_price=s.get("max_price_eur"), min_price=min_price,
-                                          max_hours_left=s["auctions"].get("max_hours_left", 12))
+                    for page in range(g.get("pages", 1)):
+                        if page and ebay.calls >= s.get("max_api_calls_per_run", 40):
+                            break
+                        part = market_search(ebay, mp, category, query, rates, auction=auction, limit=s["limit"],
+                                             max_price=s.get("max_price_eur"), min_price=min_price,
+                                             max_hours_left=s["auctions"].get("max_hours_left", 12),
+                                             **({"offset": page * s["limit"]} if page else {}))
+                        items += part
+                        if len(part) < s["limit"]:
+                            break
                 except EbayError as e:
                     stats["errors"] += 1
                     api_error = api_error or e
                     log(f"  ! {market_label(mp)} {game} {what} "
                         f"{'aste' if auction else 'compralo subito'}: {e}")
-                    continue
+                    if not items:          # le pagine già lette restano valide
+                        continue
                 for it in items:
                     lst = to_listing(it, game, mp["id"], rates)
                     if not lst:            # mai in silenzio: qui sparivano tutti gli annunci in yen
@@ -189,7 +212,8 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                     if status:
                         deals.append((v.profit, lst, v, old if status == "drop" else None))
 
-    deals.sort(key=lambda d: -d[0])
+    order = list(cfg["games"])                 # prima i Pokémon, poi per utile
+    deals.sort(key=lambda d: (order.index(d[1].game), -d[0]))
     stats["deals"] = len(deals)
     for _, lst, v, old in deals[:n.get("max_messages_per_run", 15)]:
         if tg.send(format_message(lst, v, drop_from=old), game=lst.game, image=lst.image):

@@ -38,6 +38,7 @@ class Listing:
     image: str = ""
     item_id: str = ""
     single: bool = False
+    listed: list = field(default_factory=list)   # carte della lista di ping-carte (Yu-Gi-Oh!)
     import_costs: float = 0.0          # IVA, dazio e gestione doganale stimati (fuori UE)
     ship_to: str = "IT"                # Paese in cui arriva il pacco del venditore
     forwarding: float = 0.0            # inoltro stimato verso l'Italia, se ship_to non è l'Italia
