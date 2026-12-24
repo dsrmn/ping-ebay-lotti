@@ -81,7 +81,7 @@ def test_american_single_among_lots_is_skipped(tmp_path):
     assert stats["evaluated"] == 0 and stats["excluded"] == 1
 
 
-def test_american_postal_code_reaches_ebay():
+def test_delivery_context():
     from lotti.ebay import Ebay as RealEbay
     seen = {}
 
@@ -100,7 +100,16 @@ def test_american_postal_code_reaches_ebay():
     eb._token, eb._token_exp = "t", 9e12
     us = next(mp for mp in CFG["marketplaces"] if mp.get("ship_to") == "US")
     m.market_search(eb, us, LOTS, "pokemon", {"USD": 0.9})
-    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DUS%2Czip%3D19701"
+    assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DUS"
     assert "itemLocationCountry:US,deliveryCountry:US" in seen["params"]["filter"]
     m.market_search(eb, CFG["marketplaces"][0], LOTS, "pokemon", {})
     assert seen["headers"]["X-EBAY-C-ENDUSERCTX"] == "contextualLocation=country%3DIT%2Czip%3D00100"
+
+
+def test_american_lot_with_unknown_shipping_is_estimated_by_size():
+    from lotti.parser import parse
+    from lotti.valuation import Listing, evaluate
+    lst = Listing(title="Lot 1000 pokemon cards english", price=40, shipping=None, country="US", ship_to="US")
+    v = evaluate(parse(lst.title, "pokemon"), lst, CFG)
+    # 40 + 15 + inoltro 40 + 5 di diritti = 100, + IVA 22%
+    assert v.cost == pytest.approx(122) and "spedizione non indicata" in v.notes

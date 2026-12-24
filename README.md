@@ -83,8 +83,8 @@ Solo due casi (`only: lots` in `marketplaces`):
 - **negli USA, spediti negli USA** (eBay.com). Per rivenderli su Cardmarket vanno portati in Italia, quindi al
   costo si aggiungono inoltro (stima: 20 € + 2 € ogni 100 carte, `import.forwarding.US`) e importazione
   (vedi sotto). Il messaggio lo segnala con 📦.
-  La spedizione interna è calcolata verso il CAP `postal_code` (19701, Delaware, solo come esempio): metti quello
-  del tuo indirizzo americano.
+  In oltre metà di questi annunci eBay non comunica il costo della spedizione interna (dipende dall'indirizzo):
+  il bot conta 5 € + 1 € ogni 100 carte e lo scrive nel messaggio ("non indicata, stimo …").
 
 Un lotto di un altro Paese trovato fra le carte singole viene scartato ("fuori dai Paesi scelti").
 
@@ -101,7 +101,7 @@ sia spediti in Italia sia **spediti solo in Giappone** (`item_country: JP` in `m
   Il bot aggiunge una stima (20 € + 2 € ogni 100 carte, anche questi con IVA) e il messaggio lo segnala con 📦.
   Controlla le tariffe del servizio che usi e correggi `import.forwarding.JP`. Per non vederli:
   `include_domestic_only: false`.
-- Se la spedizione non è indicata si contano 15 € (5 € se spedisce solo in Giappone), e l'affidabilità scende.
+- Se la spedizione non è indicata si contano 15 € (5 € + 1 € ogni 100 carte se spedisce solo in Giappone), e l'affidabilità scende.
 - I costi d'importazione valgono per ogni oggetto in Giappone o negli USA, anche se trovato su eBay.it, .de, .fr o .es.
   Per altri Paesi fuori UE (es. `GB`) **non** vengono aggiunti: per farlo, mettili in `import.countries`.
 - Se eBay ha già incluso l'IVA nel prezzo mostrato, il bot la conta due volte: l'utile reale è più alto.

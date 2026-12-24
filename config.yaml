@@ -14,8 +14,7 @@ games:
 marketplaces:
   # LOTTI: in Italia spediti in Italia, oppure negli USA spediti negli USA
   - { id: EBAY_IT, only: lots, category_id: "183455", item_country: IT }
-  - { id: EBAY_US, only: lots, category_id: "183455", item_country: US, ship_to: US, currency: USD,
-      postal_code: "19701" }         # CAP americano per calcolare la spedizione: metti quello del tuo indirizzo
+  - { id: EBAY_US, only: lots, category_id: "183455", item_country: US, ship_to: US, currency: USD }
   # SINGOLE
   - { id: EBAY_IT, only: singles }
   - { id: EBAY_DE, only: singles }
@@ -45,6 +44,7 @@ import:
     JP: { base_eur: 20, per_100_cards_eur: 2 }
     US: { base_eur: 20, per_100_cards_eur: 2 }
   domestic_shipping_eur: 5    # spedizione interna, se l'annuncio non la indica
+  domestic_shipping_per_100_cards_eur: 1   # in più ogni 100 carte
   default_shipping_eur: 15    # spedizione da usare se l'annuncio non la indica
 
 search:

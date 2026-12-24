@@ -79,7 +79,11 @@ def total_cost(lst: "Listing", cfg: dict, count: int | None = None) -> float:
     lst.import_costs, lst.forwarding, lst.shipping_estimated = 0.0, 0.0, False
     if (lst.country or "").upper() in ic.get("countries", []):
         if shipping is None:
-            shipping = ic.get("domestic_shipping_eur" if lst.ship_to != "IT" else "default_shipping_eur", 0)
+            if lst.ship_to != "IT":
+                shipping = round(ic.get("domestic_shipping_eur", 0)
+                                 + (count or 1) / 100 * ic.get("domestic_shipping_per_100_cards_eur", 0), 2)
+            else:
+                shipping = ic.get("default_shipping_eur", 0)
             lst.shipping_estimated = True
         if lst.ship_to != "IT":
             fw = (ic.get("forwarding") or {}).get(lst.ship_to, {})

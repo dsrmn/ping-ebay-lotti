@@ -83,10 +83,6 @@ def cmd_check(cfg):
                                             g["query"], rates, limit=200)
                     found = [x for x in (to_listing(it, game, mp["id"], rates) for it in items) if x]
                     places = sorted({x.country or "?" for x in found})
-                    if mp.get("ship_to"):
-                        kinds = [o.get("shippingCostType", "?") + ("" if o.get("shippingCost") else " senza costo")
-                                 for it in items for o in (it.get("shippingOptions") or [{}])[:1]]
-                        print("    tipi di spedizione: " + ", ".join(f"{k} {kinds.count(k)}" for k in sorted(set(kinds))))
                     print(f"  {m.market_label(mp)} {game}: {len(items)} annunci, senza spedizione indicata "
                           f"{sum(x.shipping is None for x in found)}, da {', '.join(places)}")
     except EbayError as e:
