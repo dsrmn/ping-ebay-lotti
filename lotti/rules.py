@@ -71,8 +71,8 @@ MYSTERY = [r"myster(?:y|ie)", r"misteriosa", r"wundert\w*", r"\bfino a\b", r"\bb
            r"\bup to\b", r"\bfrom\b \d+ ?(?:€|eur)", r"\bgarantit\w*", r"\bgarantiert\b", r"\bguaranteed\b",
            r"repack", r"\bgod ?pack\b"]
 SEALED = [r"booster ?box", r"\bdisplay\b", r"\betb\b", r"elite trainer", r"sigillat\w*", r"versiegelt",
-          r"\bsealed\b", r"scelle\w*", r"sellad\w*", r"\bbooster\b", r"\bbustine\b(?! protettive)", r"buste\b",
-          r"blister", r"collection box", r"tin\b", r"structure deck", r"\bcase\b"]
+          r"\bsealed\b", r"scelle\w*", r"sellad\w*", r"\bbooster\b", r"\bbustine\b(?! protettive)", r"\bbuste\b",
+          r"blister", r"collection box", r"\btins?\b", r"structure deck", r"\bcase\b"]
 DAMAGED = [r"rovinat\w*", r"danneggiat\w*", r"usurat\w*", r"beschadigt", r"bespielt", r"\bplayed\b",
            r"\bpoor\b", r"\bdamaged\b", r"abime\w*", r"danad\w*", r"\bhp\b", r"heavily"]
 

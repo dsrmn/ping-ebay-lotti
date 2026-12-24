@@ -410,3 +410,99 @@ def test_language_filter_keeps(title, country):
 def test_years_and_graded_singles_are_not_lots(title):
     p = parse(title, "pokemon")
     assert p.count is None and p.single
+
+
+# --- rete che cade: diventa un errore eBay (si salta la ricerca, non il giro) ---
+class _Resp:
+    def __init__(self, status=200, data=None, bad_json=False):
+        self.status_code, self.ok, self._data, self._bad = status, status < 400, data or {}, bad_json
+        self.text = "x"
+
+    def json(self):
+        if self._bad:
+            raise ValueError("non JSON")
+        return self._data
+
+
+class _Session:
+    def __init__(self, get):
+        self._get = get
+
+    def post(self, *a, **k):
+        return _Resp(200, {"access_token": "t", "expires_in": 7200})
+
+    def get(self, *a, **k):
+        r = self._get.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def test_ebay_network_errors_become_ebay_errors():
+    import requests
+    from lotti.ebay import Ebay
+    eb = Ebay("id", "secret", session=_Session([requests.ConnectionError("giù"), _Resp(200, bad_json=True),
+                                                _Resp(200, {"itemSummaries": [{"itemId": "1"}]})]))
+    for _ in range(2):
+        with pytest.raises(EbayError) as e:
+            eb.search("EBAY_IT", "183455", "pokemon")
+        assert e.value.status in (0, 200)
+    assert eb.search("EBAY_IT", "183455", "pokemon") == [{"itemId": "1"}]
+
+
+def test_run_survives_network_error(tmp_path):
+    from lotti.ebay import Ebay
+    import requests
+    eb = Ebay("id", "secret", session=_Session([requests.Timeout("lento")] + [_Resp(200, {"itemSummaries": []})] * 99))
+    stats = m.run(CFG, ebay=eb, tg=FakeTG(), state=State(str(tmp_path / "seen.json")), matchers={}, singles={},
+                  log=lambda *a: None)
+    assert stats["errors"] == 1 and eb.calls > 1
+
+
+def test_telegram_429_does_not_loop_forever(monkeypatch):
+    import lotti.notify as nt
+    calls = []
+
+    class R:
+        status_code, ok, text = 429, False, "too many"
+
+        def json(self):
+            return {"parameters": {"retry_after": 1}}
+
+    monkeypatch.setattr(nt.requests, "post", lambda *a, **k: calls.append(1) or R())
+    monkeypatch.setattr(nt.time, "sleep", lambda s: None)
+    tg = nt.Telegram(token="t", chats={"default": "1", "pokemon": "1"})
+    assert tg.send("ciao", game="pokemon") is False
+    assert len(calls) == 3
+
+
+# --- "Platin" (platino in tedesco) non è una "tin", "robuste" non sono "buste" ---
+@pytest.mark.parametrize("title,game", [
+    ("Yugioh Sammlung 200 Karten Secret Platin Rare Englisch", "yugioh"),
+    ("Lotto 50 carte pokemon con custodie robuste", "pokemon"),
+])
+def test_words_ending_like_sealed_products(title, game):
+    assert parse(title, game).sealed is None
+
+
+@pytest.mark.parametrize("title", ["Pokemon Tin 5 carte", "2 Mega Tins yugioh", "lotto buste pokemon"])
+def test_sealed_products_still_excluded(title):
+    assert parse(title, "pokemon").sealed
+
+
+def test_listing_of_other_game_is_valued_by_its_own_search(tmp_path):
+    """Un lotto Yu-Gi-Oh! che compare anche cercando "pokemon" va valutato nella ricerca Yu-Gi-Oh!."""
+    class E:
+        calls = 0
+
+        def search(self, *a, **k):
+            return [{"itemId": "x1", "title": "Lotto 100 carte Yu-Gi-Oh inglese", "buyingOptions": ["FIXED_PRICE"],
+                     "price": {"value": "5", "currency": "EUR"}, "itemLocation": {"country": "IT"}}]
+    games = []
+
+    class Spia(dict):
+        def get(self, game, default=None):
+            games.append(game)
+    st = m.run(CFG, ebay=E(), tg=FakeTG(), state=State(str(tmp_path / "s.json")), matchers=Spia(), singles={},
+               log=lambda *a: None)
+    assert st["evaluated"] + st["excluded"] == 1 and games == ["yugioh"]

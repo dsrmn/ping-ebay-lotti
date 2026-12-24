@@ -71,7 +71,7 @@ class Telegram:
     def configured(self, game="default"):
         return bool(self.token and self.chats.get(game))
 
-    def send(self, text, game="default", image=None):
+    def send(self, text, game="default", image=None, _retries=2):
         if self.dry_run or not self.configured(game):
             print("---- messaggio (non inviato) ----\n" + text + "\n")
             return True
@@ -85,9 +85,15 @@ class Telegram:
                     return True
             r = requests.post(base + "sendMessage", data={"chat_id": chat, "text": text, "parse_mode": "HTML",
                                                           "disable_web_page_preview": "true"}, timeout=30)
-            if r.status_code == 429:
-                time.sleep(int(r.json().get("parameters", {}).get("retry_after", 5)))
-                return self.send(text, game, None)
+            if r.status_code == 429 and _retries > 0:
+                # troppi messaggi: aspetta quanto chiede Telegram (al massimo 60 s) e riprova,
+                # ma non all'infinito
+                try:
+                    wait = float(r.json().get("parameters", {}).get("retry_after", 5))
+                except (ValueError, TypeError, AttributeError):
+                    wait = 5
+                time.sleep(min(max(wait, 1), 60))
+                return self.send(text, game, None, _retries - 1)
             if not r.ok:
                 print(f"  ! Telegram: {r.status_code} {r.text[:200]}")
             return r.ok
