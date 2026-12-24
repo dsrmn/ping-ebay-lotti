@@ -45,7 +45,7 @@ def test_import_unknown_shipping_uses_default():
     assert c == pytest.approx((60 + 15 + 5) * 1.22) and lst.shipping_estimated and lst.shipping is None
 
 
-@pytest.mark.parametrize("country", ["IT", "DE", "US", ""])
+@pytest.mark.parametrize("country", ["IT", "DE", "GB", ""])
 def test_other_countries_unchanged(country):
     assert cost(60, 10, country)[0] == 70 and cost(60, None, country)[0] == 60
 
@@ -104,7 +104,7 @@ class FakeTG:
 def test_full_run(tmp_path):
     eb, tg = FakeEbay(), FakeTG()
     m.run(CFG, ebay=eb, tg=tg, state=State(str(tmp_path / "s.json")), matchers={}, singles=INDEX, rates={"USD": 0.9})
-    assert eb.calls == 48 and eb.markets.count(("EBAY_US", "JP")) == 16     # nessuna ricerca tagliata dal limite
+    assert eb.calls == 32 and eb.markets.count(("EBAY_US", "JP")) == 8     # nessuna ricerca tagliata dal limite
     assert len(tg.sent) == 1
     # 45 + 9 + 5 di diritti = 59, + IVA 22% = 71,98
     assert "eBay.com" in tg.sent[0] and "import ≈ 17,98 €" in tg.sent[0] and "71,98 €" in tg.sent[0]
@@ -113,7 +113,7 @@ def test_full_run(tmp_path):
 def test_run_without_rate_skips_market(tmp_path):
     eb = FakeEbay()
     m.run(CFG, ebay=eb, tg=FakeTG(), state=State(str(tmp_path / "s.json")), matchers={}, singles={}, rates={})
-    assert eb.calls == 32 and ("EBAY_US", "JP") not in eb.markets
+    assert eb.calls == 20 and ("EBAY_US", "JP") not in eb.markets
 
 
 def test_message_estimated_shipping():
@@ -157,9 +157,9 @@ def test_japanese_card_never_uses_english_print():
 
 # --- spediti solo in Giappone ------------------------------------------------------
 def test_forwarding_cost():
-    lst = Listing(title="x", price=60, shipping=5, country="JP", domestic_only=True)
+    lst = Listing(title="x", price=60, shipping=5, country="JP", ship_to="JP")
     assert total_cost(lst, CFG, 1) == pytest.approx((60 + 5 + 20.02 + 5) * 1.22, abs=0.01)
-    lot = Listing(title="Lot 1000 pokemon cards japanese", price=60, shipping=5, country="JP", domestic_only=True)
+    lot = Listing(title="Lot 1000 pokemon cards japanese", price=60, shipping=5, country="JP", ship_to="JP")
     evaluate(parse(lot.title, "pokemon"), lot, CFG)
     assert lot.forwarding == 40                       # 20 + 10 × 2
 

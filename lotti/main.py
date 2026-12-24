@@ -37,7 +37,29 @@ def build_singles(cfg, allow_network=True):
 
 
 def market_label(mp):
-    return mp["id"] + (f" (oggetti in {mp['item_country']})" if mp.get("item_country") else "")
+    label = mp["id"]
+    if mp.get("item_country"):
+        label += f" (oggetti in {mp['item_country']})"
+    return label + {"lots": " lotti", "singles": " singole"}.get(mp.get("only"), "")
+
+
+def ships_to(mp):
+    return mp.get("ship_to", "IT")
+
+
+def lot_countries(cfg):
+    """Paesi da cui si accettano i lotti spediti in Italia; None = tutti."""
+    entries = [mp for mp in cfg["marketplaces"] if mp.get("only") != "singles" and ships_to(mp) == "IT"]
+    return None if any(not mp.get("item_country") for mp in entries) else {mp["item_country"] for mp in entries}
+
+
+def wrong_place(mp, lst, single, lots_from):
+    """True se un annuncio trovato nella categoria sbagliata non rispetta i criteri su dove cercare:
+    un lotto fra le singole va bene solo dai Paesi dei lotti, una singola americana fra i lotti no."""
+    if single:
+        return mp.get("only") == "lots" and ships_to(mp) != "IT"
+    return mp.get("only") == "singles" and lots_from is not None and (
+        lst.ship_to != "IT" or (lst.country or "").upper() not in lots_from)
 
 
 def load_rates(cfg):
@@ -51,6 +73,7 @@ def market_search(ebay, mp, category_id, query, rates, *, max_price=None, min_pr
     """Ricerca su un sito, con i limiti di prezzo in euro convertiti nella valuta del sito."""
     cur = mp.get("currency", "EUR")
     rate = 1 if cur == "EUR" else rates[cur]
+    kw.setdefault("ship_to", ships_to(mp))
     return ebay.search(mp["id"], category_id, query, currency=cur, item_country=mp.get("item_country"),
                        max_price=round(max_price / rate, 2) if max_price else None,
                        min_price=round(min_price / rate, 2) if min_price else None, **kw)
@@ -109,6 +132,7 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     deals = []
     seen_now = set()
     api_error = None
+    lots_from = lot_countries(cfg)
 
     for game, g in cfg["games"].items():
         if not g.get("enabled"):
@@ -117,8 +141,10 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
             if mp.get("currency", "EUR") != "EUR" and mp["currency"] not in rates:
                 log(f"  ! {market_label(mp)}: cambio {mp['currency']} non disponibile, sito saltato")
                 continue
-            kinds = [(False, False), (True, False)]                    # (asta, singole)
-            if sc.get("enabled"):
+            kinds = []                                                 # (asta, singole)
+            if mp.get("only") != "singles":
+                kinds += [(False, False), (True, False)]
+            if sc.get("enabled") and mp.get("only") != "lots":
                 kinds += [(False, True), (True, True)]
             for auction, single_search in kinds:
                 if (auction and not s["auctions"]["enabled"]) or (not auction and not s.get("buy_it_now", True)):
@@ -155,12 +181,18 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                     if not lst or lst.item_id in seen_now:
                         continue
                     lst.domestic_only = only_domestic
+                    lst.ship_to = mp["item_country"] if only_domestic else ships_to(mp)
                     stats["domestic_only"] += only_domestic
                     seen_now.add(lst.item_id)
                     stats["listings"] += 1
                     p = parser.parse(lst.title, game)
                     if parser.detect_game(p.norm, game) != game:          # un lotto Yu-Gi-Oh! trovato cercando "pokemon"
                         seen_now.discard(lst.item_id)   # lo valuta la ricerca del suo gioco
+                        continue
+                    if wrong_place(mp, lst, looks_single(p), lots_from):
+                        seen_now.discard(lst.item_id)
+                        stats["excluded"] += 1
+                        reasons["fuori dai Paesi scelti"] = reasons.get("fuori dai Paesi scelti", 0) + 1
                         continue
                     v, deal = value_listing(p, lst, cfg, matchers.get(game), singles.get(game))
                     if v.excluded:

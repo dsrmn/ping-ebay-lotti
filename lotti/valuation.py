@@ -40,7 +40,8 @@ class Listing:
     single: bool = False
     import_costs: float = 0.0          # IVA, dazio e gestione doganale stimati (fuori UE)
     domestic_only: bool = False        # il venditore spedisce solo nel suo Paese (es. Giappone)
-    forwarding: float = 0.0            # servizio di inoltro stimato, solo se domestic_only
+    ship_to: str = "IT"                # Paese in cui arriva il pacco del venditore
+    forwarding: float = 0.0            # inoltro stimato verso l'Italia, se ship_to non è l'Italia
     shipping_estimated: bool = False   # spedizione non indicata, usata quella di config.import
 
 
@@ -71,18 +72,18 @@ def _fmt_n(n):
 
 def total_cost(lst: "Listing", cfg: dict, count: int | None = None) -> float:
     """Prezzo + spedizione + costi d'importazione stimati per i Paesi in config.import.countries.
-    Se il venditore spedisce solo nel suo Paese si aggiunge il servizio di inoltro verso l'Italia,
+    Se il pacco arriva a un indirizzo estero (ship_to) si aggiunge l'inoltro verso l'Italia,
     che cresce col numero di carte. L'IVA si calcola anche su spedizione, inoltro e diritti."""
     ic = cfg.get("import") or {}
     shipping = lst.shipping
     lst.import_costs, lst.forwarding, lst.shipping_estimated = 0.0, 0.0, False
     if (lst.country or "").upper() in ic.get("countries", []):
         if shipping is None:
-            shipping = ic.get("domestic_shipping_eur" if lst.domestic_only else "default_shipping_eur", 0)
+            shipping = ic.get("domestic_shipping_eur" if lst.ship_to != "IT" else "default_shipping_eur", 0)
             lst.shipping_estimated = True
-        if lst.domestic_only:
-            lst.forwarding = round(ic.get("forwarding_eur", 0)
-                                   + (count or 1) / 100 * ic.get("forwarding_per_100_cards_eur", 0), 2)
+        if lst.ship_to != "IT":
+            fw = (ic.get("forwarding") or {}).get(lst.ship_to, {})
+            lst.forwarding = round(fw.get("base_eur", 0) + (count or 1) / 100 * fw.get("per_100_cards_eur", 0), 2)
         transport = shipping + lst.forwarding
         duties = ic.get("handling_eur", 0)
         if lst.price <= ic.get("low_value_limit_eur", 150):

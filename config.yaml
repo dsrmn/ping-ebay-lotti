@@ -8,14 +8,20 @@ games:
     enabled: true
     query: "yugioh"
 
-# Siti eBay e categoria "GCC: lotti misti"
+# Dove cercare. only: lots = solo lotti, only: singles = solo singole (senza "only": entrambi)
+#   item_country: Paese in cui si trova l'oggetto · ship_to: Paese in cui viene spedito (se manca: IT)
+#   category_id: categoria eBay "GCC: lotti misti"
 marketplaces:
-  - { id: EBAY_IT, category_id: "183455" }
-  - { id: EBAY_DE, category_id: "183455" }
-  - { id: EBAY_FR, category_id: "183455" }
-  - { id: EBAY_ES, category_id: "183455" }
+  # LOTTI: in Italia spediti in Italia, oppure negli USA spediti negli USA
+  - { id: EBAY_IT, only: lots, category_id: "183455", item_country: IT }
+  - { id: EBAY_US, only: lots, category_id: "183455", item_country: US, ship_to: US, currency: USD }
+  # SINGOLE
+  - { id: EBAY_IT, only: singles }
+  - { id: EBAY_DE, only: singles }
+  - { id: EBAY_FR, only: singles }
+  - { id: EBAY_ES, only: singles }
   # venditori giapponesi su eBay.com: solo oggetti che si trovano in Giappone
-  - { id: EBAY_US, category_id: "183455", item_country: JP, currency: USD,
+  - { id: EBAY_US, only: singles, item_country: JP, currency: USD,
       include_domestic_only: true }   # anche chi spedisce solo in Giappone (serve un servizio di inoltro)
 
 # Cambio per i siti non in euro: BCE del giorno; "fallback" (euro per unità) solo se la BCE non risponde
@@ -25,7 +31,7 @@ fx:
 
 # Costi d'importazione stimati, aggiunti al costo degli oggetti che si trovano in questi Paesi
 import:
-  countries: [JP]
+  countries: [JP, US]
   vat_pct: 22                 # IVA su prezzo + spedizione + diritti
   handling_eur: 2             # tariffa UE di gestione doganale (dal 1/11/2026)
   low_value_limit_eur: 150
@@ -33,9 +39,10 @@ import:
   national_fee_eur: 0         # contributo italiano fino a 150 €: metti 2 se entra in vigore (previsto 1/1/2027)
   duty_pct: 3                 # sopra 150 €: dazio ordinario, stima prudente
   clearance_eur: 15           # sopra 150 €: pratica doganale del corriere, stima
-  # solo se il venditore non spedisce in Italia: servizio di inoltro (tariffa + spedizione), stima
-  forwarding_eur: 20
-  forwarding_per_100_cards_eur: 2
+  # oggetti spediti a un indirizzo estero: inoltro in Italia (tariffa + spedizione), stima
+  forwarding:
+    JP: { base_eur: 20, per_100_cards_eur: 2 }
+    US: { base_eur: 20, per_100_cards_eur: 2 }
   domestic_shipping_eur: 5    # spedizione interna, se l'annuncio non la indica
   default_shipping_eur: 15    # spedizione da usare se l'annuncio non la indica
 

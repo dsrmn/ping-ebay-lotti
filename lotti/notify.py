@@ -32,6 +32,8 @@ def format_message(lst, v, drop_from=None, preview=False) -> str:
              f"💶 {eur(lst.price)} + {ship} = <b>{eur(v.cost)}</b>"]
     if lst.domestic_only:
         lines.append(f"📦 Non spedisce in Italia, solo in {lst.country}: serve un servizio di inoltro")
+    elif lst.ship_to != "IT":
+        lines.append(f"📦 Spedizione a un indirizzo in {lst.ship_to}, poi inoltro in Italia")
     if drop_from:
         lines.append(f"⬇️ Prima costava {eur(drop_from)}")
     ratio = f"{v.ratio:.1f}".replace(".", ",")

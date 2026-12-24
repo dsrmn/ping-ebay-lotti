@@ -1,7 +1,7 @@
 # ping-ebay-lotti
 
-Bot che controlla **lotti e carte singole Pokémon e Yu-Gi-Oh!** su eBay (Italia, Germania, Francia,
-Spagna) e dai **venditori giapponesi su eBay.com**, stima quanto valgono rivendendo le carte su Cardmarket e manda su **Telegram** solo gli annunci
+Bot che controlla **lotti e carte singole Pokémon e Yu-Gi-Oh!** su eBay (lotti da Italia e USA; singole da
+Italia, Germania, Francia, Spagna e Giappone), stima quanto valgono rivendendo le carte su Cardmarket e manda su **Telegram** solo gli annunci
 con un utile netto stimato interessante. Solo carte **italiane, inglesi, giapponesi, coreane e cinesi**. Progetto separato da `ping-carte` e `ping-pokemon`:
 repository, bot Telegram e secret propri.
 
@@ -75,9 +75,20 @@ Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da 
 - Valore = riferimento × 0,9 (condizione incerta). Notifica se utile ≥ 10 € e valore/costo ≥ 1,5.
 - Non vengono valutate le carte **gradate** (PSA, BGS, CGC…) né quelle che non si riconoscono con certezza.
 
-## Venditori giapponesi
+## Dove cerca i lotti
 
-Oltre ai quattro siti europei il bot cerca su eBay.com gli oggetti **che si trovano in Giappone**,
+Solo due casi (`only: lots` in `marketplaces`):
+
+- **in Italia, spediti in Italia** (eBay.it);
+- **negli USA, spediti negli USA** (eBay.com). Per rivenderli su Cardmarket vanno portati in Italia, quindi al
+  costo si aggiungono inoltro (stima: 20 € + 2 € ogni 100 carte, `import.forwarding.US`) e importazione
+  (vedi sotto). Il messaggio lo segnala con 📦.
+
+Un lotto di un altro Paese trovato fra le carte singole viene scartato ("fuori dai Paesi scelti").
+
+## Singole dai venditori giapponesi
+
+Oltre ai quattro siti europei il bot cerca le singole su eBay.com fra gli oggetti **che si trovano in Giappone**,
 sia spediti in Italia sia **spediti solo in Giappone** (`item_country: JP` in `marketplaces`). Usa le stesse chiavi eBay.
 
 - **Cambio**: dollari convertiti con il cambio BCE del giorno + 3% di ricarico (`fx` in `config.yaml`).
@@ -86,13 +97,13 @@ sia spediti in Italia sia **spediti solo in Giappone** (`item_country: JP` in `m
   pratica del corriere). Nel messaggio la voce è `+ import ≈ …`. Valori nella sezione `import`.
 - **Spediti solo in Giappone**: per comprarli serve un servizio di inoltro con un indirizzo giapponese.
   Il bot aggiunge una stima (20 € + 2 € ogni 100 carte, anche questi con IVA) e il messaggio lo segnala con 📦.
-  Controlla le tariffe del servizio che usi e correggi `forwarding_eur`. Per non vederli:
+  Controlla le tariffe del servizio che usi e correggi `import.forwarding.JP`. Per non vederli:
   `include_domestic_only: false`.
 - Se la spedizione non è indicata si contano 15 € (5 € se spedisce solo in Giappone), e l'affidabilità scende.
-- I costi d'importazione valgono per ogni oggetto in Giappone, anche se trovato su eBay.it, .de, .fr o .es.
-  Per altri Paesi fuori UE (es. `US`, `GB`) **non** vengono aggiunti: per farlo, mettili in `import.countries`.
+- I costi d'importazione valgono per ogni oggetto in Giappone o negli USA, anche se trovato su eBay.it, .de, .fr o .es.
+  Per altri Paesi fuori UE (es. `GB`) **non** vengono aggiunti: per farlo, mettili in `import.countries`.
 - Se eBay ha già incluso l'IVA nel prezzo mostrato, il bot la conta due volte: l'utile reale è più alto.
-- Le singole **Yu-Gi-Oh! giapponesi** restano escluse (vedi sopra); i lotti vengono valutati.
+- Le singole **Yu-Gi-Oh! giapponesi** restano escluse (vedi sopra).
 
 Esempio: 60 € + 10 € di spedizione → 5 € di diritti + 16,50 € di IVA → costo **91,50 €**.
 
@@ -139,8 +150,9 @@ italiano, americano o giapponese resta.
 |---|---|
 | meno messaggi, solo affari grossi | `min_profit_eur: 30`, `min_ratio: 2` |
 | più messaggi | `min_profit_eur: 10`, `min_ratio: 1.4`, `min_confidence: 0.4` |
-| niente venditori giapponesi | togli la riga `EBAY_US` in `marketplaces` |
-| solo l'Italia | lascia solo `EBAY_IT` in `marketplaces` |
+| niente venditori giapponesi | togli la voce `EBAY_US` con `item_country: JP` in `marketplaces` |
+| niente lotti americani | togli la voce `EBAY_US` con `item_country: US` in `marketplaces` |
+| solo l'Italia | lascia solo le voci `EBAY_IT` in `marketplaces` |
 | ignorare un venditore | `exclude_sellers: ["nome"]` |
 | scartare certe parole | `exclude_words: ["energie", "deck"]` |
 | dare valore a un nome | `extra_keywords: { "charizard": 8 }` |
@@ -153,9 +165,8 @@ italiano, americano o giapponese resta.
 
 ## Limiti
 
-- **API eBay**: 5.000 chiamate al giorno; un giro ne usa 48 (5 siti × 2 giochi × lotti e singole ×
-  compralo subito e aste, più 8 per gli oggetti spediti solo in Giappone), cioè 2.304 al giorno ogni 30
-  minuti e 4.608 ogni 15. Non farlo partire più spesso di così.
+- **API eBay**: 5.000 chiamate al giorno; un giro ne usa 32, cioè 1.536 al giorno ogni 30
+  minuti e 3.072 ogni 15.
   Se la Browse API non è abilitata per il tuo keyset eBay risponde 403: la Verifica lo dice e il bot avvisa su Telegram al massimo ogni 6 ore.
 - **Solo il titolo**: descrizioni e foto non vengono lette. Un lotto ottimo con titolo generico non viene
   segnalato.

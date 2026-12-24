@@ -48,7 +48,7 @@ def cmd_analyze(a, cfg):
 
 
 def cmd_check(cfg):
-    from .ebay import Ebay, EbayError
+    from .ebay import Ebay, EbayError, to_listing
     ok = True
     print("== Chiavi")
     for name in ("EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN"):
@@ -78,20 +78,13 @@ def cmd_check(cfg):
                 continue
             for game, g in cfg["games"].items():
                 if g.get("enabled"):
-                    items = m.market_search(eb, mp, mp["category_id"], g["query"], rates, limit=50)
-                    print(f"  {m.market_label(mp)} {game}: {len(items)} annunci")
-                    if mp.get("item_country") and mp.get("include_domestic_only"):
-                        for kind, cat in (("lotti", mp["category_id"]),
-                                          ("singole", cfg.get("singles", {}).get("category_id", "183454"))):
-                            italy = m.market_search(eb, mp, cat, g["query"], rates, limit=200)
-                            local = m.market_search(eb, mp, cat, g["query"], rates, limit=200,
-                                                    ship_to=mp["item_country"])
-                            ids = {it.get("itemId") for it in italy}
-                            dated = sum(1 for it in italy + local if it.get("itemCreationDate"))
-                            print(f"    {kind}: spediti in Italia {len(italy)}, in {mp['item_country']} {len(local)}, "
-                                  f"solo nel secondo elenco {sum(it.get('itemId') not in ids for it in local)}, "
-                                  f"di cui certi {len(m.domestic_only(italy, local, 200, False))} "
-                                  f"(con data: {dated}/{len(italy) + len(local)})")
+                    singles_cat = cfg.get("singles", {}).get("category_id", "183454")
+                    items = m.market_search(eb, mp, singles_cat if mp.get("only") == "singles" else mp["category_id"],
+                                            g["query"], rates, limit=200)
+                    found = [x for x in (to_listing(it, game, mp["id"], rates) for it in items) if x]
+                    places = sorted({x.country or "?" for x in found})
+                    print(f"  {m.market_label(mp)} {game}: {len(items)} annunci, senza spedizione indicata "
+                          f"{sum(x.shipping is None for x in found)}, da {', '.join(places)}")
     except EbayError as e:
         ok = False
         print(f"  ERRORE: {e}")
