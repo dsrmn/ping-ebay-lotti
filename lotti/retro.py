@@ -49,6 +49,18 @@ def build(config, index, history, retro_until, today=None):
     return {"names": sorted(names), "codes": sorted(codes), "sets": sorted(sets), "prints": prints}
 
 
+# condizione dichiarata nel titolo -> quota del prezzo (gli stessi fattori di ping-carte), dalla peggiore
+CONDITIONS = [("PO", 0.4, r"\b(?:poor|damaged|dmg)\b"), ("PL", 0.55, r"\bhp\b|heav(?:y|ily) played"),
+              ("MP", 0.7, r"\bmp\b|moderate(?:ly)? played|\bplayed\b"),
+              ("SP", 0.85, r"\b(?:lp|sp|vlp)\b|(?:light|slight)(?:ly)? played")]
+
+
+def condition(p):
+    """(sigla, fattore) della condizione scritta nel titolo; (None, 1) se non c'è."""
+    text = re.sub(r"(?:light|slight)(?:ly)? played", "lp", p.norm)
+    return next(((name, factor) for name, factor, pat in CONDITIONS if re.search(pat, text)), (None, 1))
+
+
 def _plain(text):
     """Senza punteggiatura: "Starter Deck: Yugi" = "Starter Deck Yugi"."""
     return " ".join(re.findall(r"[a-z0-9]+", text))

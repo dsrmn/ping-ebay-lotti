@@ -11,6 +11,7 @@ import re
 
 from .matcher import Matcher
 from .parser import Parsed
+from .retro import condition
 from .valuation import Listing, Valuation, language_check, total_cost
 
 GRADED = re.compile(r"\b(psa|bgs|cgc|beckett|graded|gradat\w*|gegradet|slab)\b")
@@ -106,7 +107,14 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
         return v
 
     value = ref * sc.get("condition_factor", 0.9)
-    if p.damaged:
+    if index.retro:
+        state, factor = condition(p)
+        value *= factor
+        if state:
+            v.notes.append(f"condizione {state}")
+        elif not re.search(r"\bnm\b|mint", p.norm):
+            v.notes.append("condizione non indicata")
+    elif p.damaged:
         value *= mult.get("damaged", 0.6)
         v.notes.append("carta rovinata")
     v.value = round(value, 2)
@@ -115,7 +123,7 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
 
     c = 1.0
     if index.retro:
-        c -= 0.1
+        c -= 0.1 + (0.05 if "condizione non indicata" in v.notes else 0)
         v.notes.append("prezzo di quella stampa da ping-carte (Cardtrader)")
     elif index.game == "yugioh":
         c -= 0.35

@@ -70,7 +70,8 @@ Cerca anche nella categoria eBay "GCC: carte singole" (183454), solo annunci da 
 - **Yu-Gi-Oh!**: solo **stampe retro delle carte nella lista di `ping-carte`** (vedi "Yu-Gi-Oh! retro"),
   riconosciute dal **codice di stampa** ("TAEV-EN012"). Il riferimento è il prezzo di quella stampa raccolto da
   `ping-carte` su Cardtrader (mediana di 30 giorni) × 0,85. Se il titolo non dice rarità o edizione vale la
-  versione più economica. **Solo stampe inglesi**.
+  versione più economica. La condizione scritta nel titolo riduce il valore (LP 85%, MP 70%, HP 55%, danneggiata
+  40%). **Solo stampe inglesi**.
 - Con `retro_only: false` tornano tutte le carte Yu-Gi-Oh!. In quel caso il riferimento è il
   prezzo YGOPRODeck di quella stampa (TCGplayer, in dollari) × 0,92 per l'euro × 0,75 per prudenza,
   con affidabilità "media". **Solo stampe inglesi**: per le edizioni italiane, europee e asiatiche dei

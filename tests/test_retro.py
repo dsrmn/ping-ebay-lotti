@@ -121,3 +121,11 @@ def test_pages_and_pokemon_first(tmp_path):
     assert {o for g, o in offsets if g == "pokemon"} == {0, 200, 400}
     assert {o for g, o in offsets if g == "yugioh"} == {0}
     assert tg.sent == ["pokemon"] * 3 + ["yugioh"]               # anche se il lotto Yu-Gi-Oh! rende di più
+
+
+@pytest.mark.parametrize("text,factor", [("NM", 1), ("(MP)", 0.7), ("Lightly Played", 0.85), ("HP", 0.55),
+                                         ("Damaged", 0.4), ("", 1)])
+def test_condition_in_title(text, factor):
+    v, _, _ = value(f"Yugioh Necro Gardna TAEV-EN012 Super Rare Unlimited {text}")
+    assert v.value == pytest.approx(20 * 0.85 * 0.9 * factor, abs=0.01)
+    assert ("condizione non indicata" in v.notes) == (text == "")
