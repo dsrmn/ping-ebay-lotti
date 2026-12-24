@@ -116,3 +116,22 @@ def test_american_lot_with_unknown_shipping_is_estimated_by_size():
     v = evaluate(parse(lst.title, "pokemon"), lst, CFG)
     # 40 + 15 + inoltro 40 + 5 di diritti = 100, + IVA 22%
     assert v.cost == pytest.approx(122) and "spedizione non indicata" in v.notes
+
+
+def test_japanese_prices_in_yen(tmp_path):
+    lot = item("1", "JP", "JPY", title="Lot 1500 pokemon cards japanese 40 ex 15 full art 5 alt art", price="2000")
+    lot["shippingOptions"][0]["shippingCost"]["value"] = "500"
+    tg, lines = TG(), []
+    kw = dict(matchers={}, singles={}, log=lines.append)
+    eb = {("EBAY_US", LOTS, "JP"): [lot]}
+    m.run(CFG, ebay=Ebay(eb), tg=tg, state=State(str(tmp_path / "a.json")), rates={"USD": 0.9, "JPY": 0.006}, **kw)
+    assert len(tg.sent) == 1 and "💶 12,00 € + sped. 3,00 €" in tg.sent[0]
+    assert not any("prezzo leggibile" in x for x in lines)
+    m.run(CFG, ebay=Ebay(eb), tg=TG(), state=State(str(tmp_path / "b.json")), rates={"USD": 0.9}, **kw)
+    assert any("1 annunci senza prezzo leggibile" in x for x in lines)
+
+
+def test_rates_include_yen(monkeypatch):
+    from lotti.refdata import prices
+    monkeypatch.setattr(prices, "get_fx", lambda cur, fb, mg: list(cur))
+    assert m.load_rates(CFG) == ["JPY", "USD"]

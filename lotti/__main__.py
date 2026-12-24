@@ -85,7 +85,14 @@ def cmd_check(cfg):
                         print(f"  {m.market_label(mp)} {game}, lotti fra le singole: {len(extra)} annunci; es. "
                               + " | ".join(x.get("title", "")[:60] for x in extra[:3]))
                     found = [x for x in (to_listing(it, game, mp["id"], rates) for it in items) if x]
+                    if items and len(found) < len(items) / 2:
+                        ok = False
+                        print(f"  ERRORE: {len(items) - len(found)} annunci senza prezzo leggibile, valute: "
+                              + ", ".join(sorted({(x.get("price") or {}).get("currency", "?") for x in items})))
                     places = sorted({x.country or "?" for x in found})
+                    if found:
+                        x, raw = found[0], items[0].get("price") or {}
+                        print(f"    es. {raw.get('value')} {raw.get('currency')} = {x.price:.2f} €")
                     print(f"  {m.market_label(mp)} {game}: {len(items)} annunci, senza spedizione indicata "
                           f"{sum(x.shipping is None for x in found)}, da {', '.join(places)}")
     except EbayError as e:

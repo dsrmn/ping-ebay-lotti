@@ -5,11 +5,11 @@ games:
     enabled: true
     query: "pokemon"          # parola cercata su eBay
     # lotti messi per sbaglio nella categoria delle singole: (a, b) = una qualsiasi di queste parole
-    lot_query: "pokemon (lot, lots, bundle, bulk, collection)"
+    lot_query: "pokemon (lot, lots, bundle, bulk)"
   yugioh:
     enabled: true
     query: "yugioh"
-    lot_query: "yugioh (lot, lots, bundle, bulk, collection)"
+    lot_query: "yugioh (lot, lots, bundle, bulk)"
 
 # Dove cercare: solo USA e Giappone, su eBay.com, con spedizione nel Paese stesso.
 #   item_country: Paese in cui si trova l'oggetto · ship_to: Paese in cui viene spedito (se manca: IT)
@@ -22,7 +22,7 @@ marketplaces:
 # Cambio per i siti non in euro: BCE del giorno; "fallback" (euro per unità) solo se la BCE non risponde
 fx:
   margin_pct: 3               # ricarico tipico di eBay/PayPal/carta sulla conversione
-  fallback: { USD: 0.92 }
+  fallback: { USD: 0.92, JPY: 0.0055 }
 
 # Costi d'importazione stimati, aggiunti al costo degli oggetti che si trovano in questi Paesi
 import:

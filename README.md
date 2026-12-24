@@ -82,8 +82,8 @@ Solo su eBay.com e solo in due casi (`marketplaces` in `config.yaml`). In Europa
 - oggetti **negli USA, spediti negli USA**;
 - oggetti **in Giappone, spediti in Giappone**.
 
-Per ogni Paese legge la categoria dei lotti, i lotti finiti nella categoria delle singole (`lot_query`: lot, bundle,
-bulk, collection) e le singole (`singles.enabled: false` per non averle).
+Per ogni Paese legge la categoria dei lotti, i lotti finiti nella categoria delle singole (`lot_query`: lot, lots,
+bundle, bulk) e le singole (`singles.enabled: false` per non averle).
 
 Servono un indirizzo in quel Paese o un servizio di inoltro. Per rivendere su Cardmarket le carte vanno portate
 in Italia, quindi al costo si aggiungono:
@@ -91,7 +91,7 @@ in Italia, quindi al costo si aggiungono:
 - **Inoltro**: stima di 20 € + 2 € ogni 100 carte (`import.forwarding`). Correggila con le tariffe del tuo servizio.
 - **Spedizione interna**: spesso eBay non la comunica; il bot conta 5 € + 1 € ogni 100 carte, lo scrive nel
   messaggio ("non indicata, stimo …") e abbassa l'affidabilità.
-- **Cambio**: dollari convertiti con il cambio BCE del giorno + 3% di ricarico (`fx` in `config.yaml`).
+- **Cambio**: dollari e yen convertiti con il cambio BCE del giorno + 3% di ricarico (`fx` in `config.yaml`).
 - **Importazione**: al costo si aggiungono 3 € di dazio, 2 € di tariffa UE e IVA 22% su prezzo,
   spedizione e diritti. Sopra 150 € di merce il dazio fisso è sostituito da una stima (3% + 15 € di
   pratica del corriere). Nel messaggio la voce è `+ import ≈ …`. Valori nella sezione `import`.

@@ -1,5 +1,4 @@
 """Esecuzione completa: ricerca su eBay → valutazione → notifica."""
-import itertools
 import os
 import time
 
@@ -37,6 +36,9 @@ def build_singles(cfg, allow_network=True):
             for game, g in cfg["games"].items() if g.get("enabled")}
 
 
+LOCAL_CURRENCY = {"JP": "JPY", "US": "USD", "GB": "GBP"}
+
+
 def market_label(mp):
     label = mp["id"]
     if mp.get("item_country"):
@@ -64,8 +66,11 @@ def wrong_place(mp, lst, single, lots_from):
 
 
 def load_rates(cfg):
-    """Cambi verso l'euro per le valute dei siti configurati (vuoto se sono tutti in euro)."""
-    wanted = sorted({mp.get("currency", "EUR") for mp in cfg["marketplaces"]} - {"EUR"})
+    """Cambi verso l'euro per le valute dei siti configurati (vuoto se sono tutti in euro).
+    eBay.com, se la spedizione è in un altro Paese, risponde nella valuta di quel Paese (Giappone: yen)."""
+    wanted = {mp.get("currency", "EUR") for mp in cfg["marketplaces"]}
+    wanted |= {LOCAL_CURRENCY[ships_to(mp)] for mp in cfg["marketplaces"] if ships_to(mp) in LOCAL_CURRENCY}
+    wanted = sorted(wanted - {"EUR"})
     fx = cfg.get("fx", {})
     return prices.get_fx(wanted, fx.get("fallback"), fx.get("margin_pct", 0)) if wanted else {}
 
@@ -117,6 +122,7 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     seen_now = set()
     api_error = None
     lots_from = lot_countries(cfg)
+    unreadable = {}
 
     for game, g in cfg["games"].items():
         if not g.get("enabled"):
@@ -125,6 +131,7 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
             if mp.get("currency", "EUR") != "EUR" and mp["currency"] not in rates:
                 log(f"  ! {market_label(mp)}: cambio {mp['currency']} non disponibile, sito saltato")
                 continue
+            mp_name = market_label(mp)
             singles_cat = mp.get("singles_category_id", sc.get("category_id", "183454"))
             searches = []                                          # (nome, categoria, parole, prezzo minimo)
             if mp.get("only") != "singles":
@@ -133,7 +140,7 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                     searches.append(("lotti fra le singole", singles_cat, g["lot_query"], None))
             if sc.get("enabled") and mp.get("only") != "lots":
                 searches.append(("singole", singles_cat, g["query"], sc.get("min_price_eur")))
-            for (what, category, query, min_price), auction in itertools.product(searches, (False, True)):
+            for what, category, query, min_price, auction in [(*x, a) for x in searches for a in (False, True)]:
                 if (auction and not s["auctions"]["enabled"]) or (not auction and not s.get("buy_it_now", True)):
                     continue
                 if ebay.calls >= s.get("max_api_calls_per_run", 40):
@@ -151,7 +158,10 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                     continue
                 for it in items:
                     lst = to_listing(it, game, mp["id"], rates)
-                    if not lst or lst.item_id in seen_now:
+                    if not lst:            # mai in silenzio: qui sparivano tutti gli annunci in yen
+                        unreadable[mp_name] = unreadable.get(mp_name, 0) + 1
+                        continue
+                    if lst.item_id in seen_now:
                         continue
                     lst.ship_to = ships_to(mp)
                     seen_now.add(lst.item_id)
@@ -197,6 +207,8 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
             state.data["last_api_alert"] = int(time.time())
     if not dry_run:
         state.save()
+    for name, n_bad in unreadable.items():
+        log(f"  ! {name}: {n_bad} annunci senza prezzo leggibile (valuta senza cambio?)")
     top = sorted(reasons.items(), key=lambda kv: -kv[1])[:8]
     log("Motivi di esclusione: " + ", ".join(f"{k} {n}" for k, n in top))
     log(f"Annunci letti: {stats['listings']} · esclusi: {stats['excluded']} · valutati: {stats['evaluated']} "
