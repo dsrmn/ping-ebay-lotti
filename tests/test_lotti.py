@@ -27,6 +27,12 @@ def ev(title, price, ship=0.0, game="pokemon", matcher=None, **kw):
     return evaluate(parse(title, game), lst, CFG, matcher)
 
 
+@pytest.fixture(autouse=True)
+def fixed_rates(monkeypatch):
+    """Niente rete nei test: cambio fisso."""
+    monkeypatch.setattr(m, "load_rates", lambda cfg: {"USD": 0.9})
+
+
 # --- conteggio -------------------------------------------------------------------
 @pytest.mark.parametrize("title,count,approx", [
     ("Lotto 500 carte pokemon", 500, False),

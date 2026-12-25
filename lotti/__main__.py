@@ -47,7 +47,7 @@ def cmd_analyze(a, cfg):
 
 
 def cmd_check(cfg):
-    from .ebay import Ebay, EbayError
+    from .ebay import Ebay, EbayError, to_listing
     ok = True
     print("== Chiavi")
     for name in ("EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET", "TELEGRAM_BOT_TOKEN"):
@@ -62,16 +62,42 @@ def cmd_check(cfg):
         except Exception as e:
             cached, _ = prices.load_cached(game)
             print(f"  {game}: non aggiornati ({e}); copia salvata: {len(cached)} nomi")
+    retro = m.build_retro(cfg, "yugioh")
+    if retro:
+        print(f"  yugioh retro (ping-carte): {len(retro.prints)} stampe con prezzo, {len(retro.sets)} set")
+        ok &= bool(retro.prints)
     print("== eBay")
     eb = Ebay()
     try:
         eb.token()
         print("  token: ok")
+        rates = m.load_rates(cfg)
+        for cur, rate in rates.items():
+            print(f"  cambio: 1 {cur} = {rate:.4f} € (margine incluso)")
         for mp in cfg["marketplaces"]:
+            if mp.get("currency", "EUR") != "EUR" and mp["currency"] not in rates:
+                ok = False
+                print(f"  {m.market_label(mp)}: cambio {mp['currency']} non disponibile")
+                continue
             for game, g in cfg["games"].items():
                 if g.get("enabled"):
-                    items = eb.search(mp["id"], mp["category_id"], g["query"], limit=50)
-                    print(f"  {mp['id']} {game}: {len(items)} annunci")
+                    items = m.market_search(eb, mp, mp["category_id"], g["query"], rates, limit=200)
+                    if g.get("lot_query"):
+                        extra = m.market_search(eb, mp, cfg.get("singles", {}).get("category_id", "183454"),
+                                                g["lot_query"], rates, limit=200)
+                        print(f"  {m.market_label(mp)} {game}, lotti fra le singole: {len(extra)} annunci; es. "
+                              + " | ".join(x.get("title", "")[:60] for x in extra[:3]))
+                    found = [x for x in (to_listing(it, game, mp["id"], rates) for it in items) if x]
+                    if items and len(found) < len(items) / 2:
+                        ok = False
+                        print(f"  ERRORE: {len(items) - len(found)} annunci senza prezzo leggibile, valute: "
+                              + ", ".join(sorted({(x.get("price") or {}).get("currency", "?") for x in items})))
+                    places = sorted({x.country or "?" for x in found})
+                    if found:
+                        x, raw = found[0], items[0].get("price") or {}
+                        print(f"    es. {raw.get('value')} {raw.get('currency')} = {x.price:.2f} €")
+                    print(f"  {m.market_label(mp)} {game}: {len(items)} annunci, senza spedizione indicata "
+                          f"{sum(x.shipping is None for x in found)}, da {', '.join(places)}")
     except EbayError as e:
         ok = False
         print(f"  ERRORE: {e}")
@@ -84,7 +110,8 @@ def cmd_check(cfg):
         ok &= sent
     if ok:
         print("== Giro a secco (occasioni stampate qui, non inviate)")
-        m.run(cfg, dry_run=True, ebay=eb)
+        eb.calls = 0          # le chiamate della verifica non contano nel limite del giro
+        m.run(cfg, dry_run=True, ebay=eb, rates=rates)
     print("Esito: " + ("tutto OK" if ok else "ci sono problemi, vedi sopra"))
     return 0 if ok else 1
 
@@ -103,7 +130,7 @@ def main(argv=None):
     an.add_argument("--shipping", type=float, default=0.0)
     an.add_argument("--auction", action="store_true")
     an.add_argument("--feedback", type=int, default=None)
-    an.add_argument("--country", default="IT", help="Paese del venditore (per dedurre la lingua)")
+    an.add_argument("--country", default="IT", help="Paese del venditore (per dedurre la lingua e i costi d'importazione)")
     an.add_argument("--show-message", action="store_true")
     an.add_argument("--send", action="store_true", help="manda il messaggio su Telegram")
     an.add_argument("--offline", action="store_true", help="usa solo i prezzi salvati")

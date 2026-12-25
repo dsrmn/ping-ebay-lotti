@@ -11,14 +11,16 @@ import re
 
 from .matcher import Matcher
 from .parser import Parsed
-from .valuation import Listing, Valuation, language_check
+from .retro import condition
+from .valuation import Listing, Valuation, language_check, total_cost
 
 GRADED = re.compile(r"\b(psa|bgs|cgc|beckett|graded|gradat\w*|gegradet|slab)\b")
 LANG_TO_TCGDEX = {"japanese": "ja"}
 
 
 class SinglesIndex:
-    def __init__(self, game: str, refs: dict):
+    def __init__(self, game: str, refs: dict, retro=None):
+        self.retro = retro        # Yu-Gi-Oh!: solo stampe retro della lista di ping-carte
         self.game = game
         self.refs = refs or {}
         names = {}
@@ -28,13 +30,13 @@ class SinglesIndex:
         self.names = Matcher(names, min_price=0) if names else None
 
     def __len__(self):
-        return len(self.refs)
+        return len(self.retro.prints) if self.retro else len(self.refs)
 
 
 def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> Valuation:
     v = Valuation()
     sc = cfg["singles"]
-    v.cost = round(lst.price + (lst.shipping or 0), 2)
+    v.cost = total_cost(lst, cfg, 1)
     for reason, hit in (("falsi o proxy", p.fake), ("codici digitali", p.digital),
                         ("accessori o contenitori", p.empty), ("mystery box / 'fino a'", p.mystery),
                         ("prodotto sigillato", p.sealed)):
@@ -63,10 +65,15 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
             versions = index.refs.get(f"{name}|{p.number}")
             if not versions:
                 continue
-            same = [x for x in versions if x[1] == want] or versions
+            same = [x for x in versions if x[1] == want]
+            if not same and lang == "japanese":
+                # i set giapponesi hanno numerazione propria: stesso nome e numero in un set
+                # inglese è un'altra carta, quindi quel prezzo non vale
+                continue
+            same = same or versions
             low, ref_lang, exp = min(same, key=lambda x: x[0])
             ref = low
-            if lang in ("korean", "chinese") or (lang == "japanese" and ref_lang != "ja"):
+            if lang in ("korean", "chinese"):
                 ref *= mult.get(lang, 1)
             label = f"{name.title()} {p.number} · {exp}"
             break
@@ -80,8 +87,16 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
             # dei vecchi set è completamente diverso, quindi meglio non valutarle
             v.excluded = "Yu-Gi-Oh!: prezzo per stampa affidabile solo per le carte inglesi"
             return v
-        hit = index.refs.get(p.set_code)
-        if hit:
+        hit = index.retro.price(p) if index.retro else index.refs.get(p.set_code)
+        if index.retro and not hit:
+            v.excluded = "Yu-Gi-Oh!: non è una stampa retro della lista"
+            return v
+        if index.retro:
+            name, rarity, euro = hit
+            ref = euro * sc.get("ygo_cardtrader_factor", 0.85)
+            label = f"{name} {p.set_code} ({rarity})"
+            lst.listed = [name]
+        elif hit:
             name, usd, rarity = hit
             ref = usd * sc.get("usd_to_eur", 0.92) * sc.get("ygo_tcgplayer_factor", 0.75)
             if lang in ("japanese", "korean", "chinese"):
@@ -92,7 +107,14 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
         return v
 
     value = ref * sc.get("condition_factor", 0.9)
-    if p.damaged:
+    if index.retro:
+        state, factor = condition(p)
+        value *= factor
+        if state:
+            v.notes.append(f"condizione {state}")
+        elif not re.search(r"\bnm\b|mint", p.norm):
+            v.notes.append("condizione non indicata")
+    elif p.damaged:
         value *= mult.get("damaged", 0.6)
         v.notes.append("carta rovinata")
     v.value = round(value, 2)
@@ -100,7 +122,10 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
     v.count = 1
 
     c = 1.0
-    if index.game == "yugioh":
+    if index.retro:
+        c -= 0.1 + (0.05 if "condizione non indicata" in v.notes else 0)
+        v.notes.append("prezzo di quella stampa da ping-carte (Cardtrader)")
+    elif index.game == "yugioh":
         c -= 0.35
         v.notes.append("prezzo da TCGplayer (USA) convertito")
     if lst.auction:

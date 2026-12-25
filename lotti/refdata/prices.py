@@ -26,6 +26,8 @@ MAX_AGE_H = 30
 
 PINGPOKEMON_RAW = "https://raw.githubusercontent.com/dsrmn/ping-pokemon/main/"
 YGOPRODECK = "https://db.ygoprodeck.com/api/v7/cardinfo.php"
+ECB_RATES = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
+PINGCARTE_RAW = "https://raw.githubusercontent.com/dsrmn/ping-carte/"
 PREMIUM_POKEMON = re.compile(r"\b(ex|gx|v|vmax|vstar|v-union|break|lv\.? ?x|prime|legend|star|δ)$")
 
 
@@ -194,3 +196,51 @@ def get(game, allow_network=True):
         except Exception as e:  # rete giù: si va avanti con quello che c'è
             print(f"  ! prezzi {game} non aggiornati ({e}); uso la copia salvata")
     return cached
+
+
+def parse_ecb(xml):
+    """{"USD": euro per 1 dollaro, ...} dal listino giornaliero BCE (che dà valuta per 1 euro)."""
+    pairs = re.findall(r"""currency=['"]([A-Z]{3})['"]\s+rate=['"]([\d.]+)['"]""", xml)
+    return {cur: round(1 / float(rate), 6) for cur, rate in pairs if float(rate) > 0}
+
+
+def get_fx(currencies, fallback, margin_pct=0, session=None):
+    """Euro per unità di ogni valuta: cambio BCE del giorno (cache, poi config se la rete è giù),
+    aumentato del margine che eBay o la carta applicano sulla conversione."""
+    rates, updated = load_cached("fx_rates")
+    if any(c not in rates for c in currencies) or time.time() - updated >= MAX_AGE_H * 3600:
+        try:
+            r = (session or requests).get(ECB_RATES, timeout=30)
+            r.raise_for_status()
+            fresh = parse_ecb(r.text)
+            if any(c not in fresh for c in currencies):
+                raise RuntimeError("listino BCE incompleto")
+            rates = {c: fresh[c] for c in currencies}
+            _save("fx_rates", rates)
+        except Exception as e:  # rete giù: ultima copia, poi il valore di config
+            print(f"  ! cambio non aggiornato ({e}); uso l'ultimo disponibile")
+    rates = {**(fallback or {}), **rates}
+    return {c: rates[c] * (1 + margin_pct / 100) for c in currencies if c in rates}
+
+
+def get_retro(retro_until, allow_network=True, session=None):
+    """Lista, set e prezzi retro Yu-Gi-Oh! da ping-carte: cache se recente, altrimenti rete, altrimenti cache."""
+    from ..retro import build
+    data, updated = load_cached("yugioh_retro")
+    if data.get("until") == retro_until and time.time() - updated < MAX_AGE_H * 3600:
+        return data
+    if allow_network:
+        try:
+            parts = []
+            for path in ("main/config.json", "main/cards_index.json", "stato/price_history.json"):
+                r = (session or requests).get(PINGCARTE_RAW + path, timeout=60)
+                r.raise_for_status()
+                parts.append(r.json())
+            fresh = {**build(*parts, retro_until), "until": retro_until}
+            if len(fresh["names"]) < 20 or len(fresh["prints"]) < 100:
+                raise RuntimeError("dati di ping-carte incompleti")
+            _save("yugioh_retro", fresh)
+            return fresh
+        except Exception as e:
+            print(f"  ! lista retro di ping-carte non aggiornata ({e}); uso la copia salvata")
+    return data

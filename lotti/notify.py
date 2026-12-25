@@ -6,7 +6,8 @@ import time
 import requests
 
 SITE = {"EBAY_IT": "eBay.it", "EBAY_DE": "eBay.de", "EBAY_FR": "eBay.fr", "EBAY_ES": "eBay.es",
-        "EBAY_GB": "eBay.co.uk", "EBAY_AT": "eBay.at", "EBAY_BE": "eBay.be", "EBAY_NL": "eBay.nl"}
+        "EBAY_GB": "eBay.co.uk", "EBAY_AT": "eBay.at", "EBAY_BE": "eBay.be", "EBAY_NL": "eBay.nl",
+        "EBAY_US": "eBay.com"}
 GAME = {"pokemon": "Pokémon", "yugioh": "Yu-Gi-Oh!"}
 
 
@@ -19,21 +20,31 @@ def format_message(lst, v, drop_from=None, preview=False) -> str:
     kind = (f"Asta · {lst.bids} offerte" + (f" · chiude tra {lst.hours_left:.0f} h" if lst.hours_left is not None else "")
             if lst.auction else "Compralo Subito")
     ship = "sped. non indicata" if lst.shipping is None else f"sped. {eur(lst.shipping)}"
+    if lst.shipping_estimated:
+        ship += f" (stimo {eur(v.cost - lst.price - lst.forwarding - lst.import_costs)})"
+    if lst.forwarding:
+        ship += f" + inoltro ≈ {eur(lst.forwarding)}"
+    if lst.import_costs:
+        ship += f" + import ≈ {eur(lst.import_costs)}"
     what = " · carta singola" if getattr(lst, "single", False) else ""
     lines = [f"<b>{head} {GAME.get(lst.game, lst.game)}</b>{what} · {SITE.get(lst.marketplace, lst.marketplace)} · {kind}",
              html.escape(lst.title),
              f"💶 {eur(lst.price)} + {ship} = <b>{eur(v.cost)}</b>"]
+    if lst.ship_to != "IT":
+        lines.append(f"📦 Spedizione a un indirizzo in {lst.ship_to}, poi inoltro in Italia")
     if drop_from:
         lines.append(f"⬇️ Prima costava {eur(drop_from)}")
     ratio = f"{v.ratio:.1f}".replace(".", ",")
     lines.append(f"📈 Valore stimato {eur(v.value)} → utile netto ≈ <b>{eur(v.profit)}</b> (×{ratio})")
     conf = f"🎯 Affidabilità stima: {v.confidence_label}"
     if v.notes:
-        conf += " (" + ", ".join(v.notes[:3]) + ")"
+        conf += " (" + ", ".join(v.notes[:5]) + ")"
     lines.append(html.escape(conf))
     if v.lines:
         parts = ([f"{v.count:,} carte".replace(",", ".")] if v.count and v.count > 1 else []) + [d for d, _ in v.lines]
         lines.append("🃏 " + html.escape(" · ".join(parts)))
+    if lst.listed:
+        lines.append("📋 Nella tua lista: " + html.escape(", ".join(x.title() if x.islower() else x for x in lst.listed[:6])))
     seller = []
     if lst.seller_pct is not None:
         seller.append(f"{lst.seller_pct:.1f}%".replace(".", ","))

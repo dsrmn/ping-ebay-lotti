@@ -38,6 +38,11 @@ class Listing:
     image: str = ""
     item_id: str = ""
     single: bool = False
+    listed: list = field(default_factory=list)   # carte della lista di ping-carte (Yu-Gi-Oh!)
+    import_costs: float = 0.0          # IVA, dazio e gestione doganale stimati (fuori UE)
+    ship_to: str = "IT"                # Paese in cui arriva il pacco del venditore
+    forwarding: float = 0.0            # inoltro stimato verso l'Italia, se ship_to non è l'Italia
+    shipping_estimated: bool = False   # spedizione non indicata, usata quella di config.import
 
 
 @dataclass
@@ -63,6 +68,35 @@ def _e(x):
 
 def _fmt_n(n):
     return f"{n:,}".replace(",", ".")
+
+
+def total_cost(lst: "Listing", cfg: dict, count: int | None = None) -> float:
+    """Prezzo + spedizione + costi d'importazione stimati per i Paesi in config.import.countries.
+    Se il pacco arriva a un indirizzo estero (ship_to) si aggiunge l'inoltro verso l'Italia,
+    che cresce col numero di carte. L'IVA si calcola anche su spedizione, inoltro e diritti."""
+    ic = cfg.get("import") or {}
+    shipping = lst.shipping
+    lst.import_costs, lst.forwarding, lst.shipping_estimated = 0.0, 0.0, False
+    if (lst.country or "").upper() in ic.get("countries", []):
+        if shipping is None:
+            if lst.ship_to != "IT":
+                shipping = round(ic.get("domestic_shipping_eur", 0)
+                                 + (count or 1) / 100 * ic.get("domestic_shipping_per_100_cards_eur", 0), 2)
+            else:
+                shipping = ic.get("default_shipping_eur", 0)
+            lst.shipping_estimated = True
+        if lst.ship_to != "IT":
+            fw = (ic.get("forwarding") or {}).get(lst.ship_to, {})
+            lst.forwarding = round(fw.get("base_eur", 0) + (count or 1) / 100 * fw.get("per_100_cards_eur", 0), 2)
+        transport = shipping + lst.forwarding
+        duties = ic.get("handling_eur", 0)
+        if lst.price <= ic.get("low_value_limit_eur", 150):
+            duties += ic.get("low_value_duty_eur", 0) + ic.get("national_fee_eur", 0)
+        else:
+            duties += (lst.price + transport) * ic.get("duty_pct", 0) / 100 + ic.get("clearance_eur", 0)
+        vat = (lst.price + transport + duties) * ic.get("vat_pct", 0) / 100
+        lst.import_costs = round(duties + vat, 2)
+    return round(lst.price + (shipping or 0) + lst.forwarding + lst.import_costs, 2)
 
 
 def language_check(p: Parsed, lst: "Listing", cfg: dict):
@@ -91,7 +125,7 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
     game = p.game
     vals = cfg["values"][game]
     hit_vals = vals["hits"]
-    v.cost = round(lst.price + (lst.shipping or 0), 2)
+    v.cost = total_cost(lst, cfg, p.count)
 
     # --- esclusioni ---------------------------------------------------------------
     for reason, hit in (("falsi o proxy", p.fake), ("codici digitali", p.digital),
