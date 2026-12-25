@@ -133,7 +133,7 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     reasons = {}
     deals = []
     seen_now = set()
-    api_error = None
+    api_error = None          # primo errore eBay di permessi (401/403) del giro
     lots_from = lot_countries(cfg)
     unreadable = {}
 
@@ -173,7 +173,8 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                             break
                 except EbayError as e:
                     stats["errors"] += 1
-                    api_error = api_error or e
+                    if api_error is None and getattr(e, "status", 0) in (401, 403):
+                        api_error = e      # anche se prima c'è stato un errore di rete
                     log(f"  ! {market_label(mp)} {game} {what} "
                         f"{'aste' if auction else 'compralo subito'}: {e}")
                     if not items:          # le pagine già lette restano valide

@@ -257,6 +257,31 @@ def test_run_api_error_alert(tmp_path):
     assert tg2.sent == []           # al massimo un avviso ogni 6 ore
 
 
+class SeqEbay(FakeEbay):
+    """Solleva gli errori della lista uno dopo l'altro (l'ultimo si ripete)."""
+    def __init__(self, errors):
+        super().__init__()
+        self.errors = list(errors)
+
+    def search(self, mp, cat, q, auction=False, **kw):
+        self.calls += 1
+        raise self.errors.pop(0) if len(self.errors) > 1 else self.errors[0]
+
+
+def test_api_alert_after_network_error(tmp_path):
+    # primo errore di rete, poi eBay rifiuta per permessi: l'avviso deve partire lo stesso
+    st = State(str(tmp_path / "seen.json"))
+    tg = FakeTG()
+    stats = m.run(CFG, ebay=SeqEbay([EbayError(0, "rete non raggiungibile"), EbayError(403, "denied")]),
+                  tg=tg, state=st, matchers={}, singles={})
+    assert stats["errors"] > 1 and len(tg.sent) == 1 and "403" in tg.sent[0]
+    # solo errori di rete: nessun avviso di permessi
+    tg2 = FakeTG()
+    m.run(CFG, ebay=SeqEbay([EbayError(0, "rete")]), tg=tg2, state=State(str(tmp_path / "s2.json")),
+          matchers={}, singles={})
+    assert tg2.sent == []
+
+
 def test_to_listing_odd_numbers():
     odd = dict(ITEM, bidCount="?", seller={"username": "a", "feedbackScore": "1234", "feedbackPercentage": "99.5"})
     lst = to_listing(odd, "pokemon", "EBAY_IT")
