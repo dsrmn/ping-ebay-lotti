@@ -76,6 +76,13 @@ SEALED = [r"booster ?box", r"\bdisplay\b", r"\betb\b", r"elite trainer", r"sigil
 DAMAGED = [r"rovinat\w*", r"danneggiat\w*", r"usurat\w*", r"beschadigt", r"bespielt", r"\bplayed\b",
            r"\bpoor\b", r"\bdamaged\b", r"abime\w*", r"danad\w*", r"(?<!\d)(?<!\d )\bhp\b(?! ?\d)", r"heavily"]
 
+# Negazioni: "never played", "non rovinate", "unbespielt" dicono che la carta NON è rovinata.
+# Si tolgono dal titolo prima di cercare le parole di DAMAGED e la condizione delle carte retro.
+NOT_DAMAGED = [r"\b(?:never|not|non|un) ?played\b(?! (?:much|often|a lot|very))", r"\bnot (?:damaged|poor)\b",
+               r"\bnon (?:e |sono )?(?:rovinat|danneggiat|usurat)\w*", r"\bunbespielt\b",
+               r"\bnicht (?:beschadigt|bespielt)\b", r"\bnon abime\w*", r"\bno danad\w*",
+               r"\bmai (?:giocat|usat)\w*"]
+
 # Lingua delle carte dichiarata nel titolo (italiano, inglese, tedesco, francese, spagnolo)
 LANGUAGE = {
     "japanese": [r"japan\w*", r"giappones\w*", r"japones\w*", r"japonais\w*", r"\bjp\b", r"\bjpn\b", r"\bjap\b",

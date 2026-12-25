@@ -611,3 +611,16 @@ def test_fra_is_not_french():
 ])
 def test_hp_points_are_not_damage(title, damaged):
     assert parse(title, "pokemon").damaged is damaged
+
+
+@pytest.mark.parametrize("title,damaged", [
+    ("Lotto 100 carte Pokemon non rovinate", False),
+    ("Lotto 100 carte Pokemon rovinate", True),
+    ("Pokemon Karten Sammlung unbespielt", False),
+    ("Pokemon cards lot never played", False),
+    ("Pokemon cards lot played", True),
+    ("Lot cartes Pokemon non abimees", False),
+    ("Lotto carte Pokemon mai giocate", False),
+])
+def test_negated_damage(title, damaged):
+    assert parse(title, "pokemon").damaged is damaged
