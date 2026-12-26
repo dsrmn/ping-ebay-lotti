@@ -129,3 +129,9 @@ def test_condition_in_title(text, factor):
     v, _, _ = value(f"Yugioh Necro Gardna TAEV-EN012 Super Rare Unlimited {text}")
     assert v.value == pytest.approx(20 * 0.85 * 0.9 * factor, abs=0.01)
     assert ("condizione non indicata" in v.notes) == (text == "")
+
+
+@pytest.mark.parametrize("text,factor", [("NM Never Played", 1), ("Not Damaged", 1), ("not played much", 0.7)])
+def test_condition_negated(text, factor):
+    v, _, _ = value(f"Yugioh Necro Gardna TAEV-EN012 Super Rare Unlimited {text}")
+    assert v.value == pytest.approx(20 * 0.85 * 0.9 * factor, abs=0.01)

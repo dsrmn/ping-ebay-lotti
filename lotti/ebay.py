@@ -48,8 +48,13 @@ class Ebay:
             raise EbayError(0, f"rete non raggiungibile ({type(e).__name__})") from e
         if not r.ok:
             raise EbayError(r.status_code, r.text)
-        d = r.json()
-        self._token, self._token_exp = d["access_token"], time.time() + int(d.get("expires_in", 7200))
+        # una risposta inattesa (pagina HTML, campi mancanti) salta le ricerche
+        # di questo giro come gli altri errori eBay, invece di fermare il programma
+        try:
+            d = r.json()
+            self._token, self._token_exp = d["access_token"], time.time() + int(d.get("expires_in", 7200))
+        except (ValueError, KeyError, TypeError, AttributeError) as e:
+            raise EbayError(r.status_code, "token eBay non leggibile") from e
         return self._token
 
     def search(self, marketplace, category_id, query, *, auction=False, limit=200, max_price=None,
@@ -86,8 +91,17 @@ class Ebay:
             raise EbayError(r.status_code, r.text)
         try:
             return r.json().get("itemSummaries", []) or []
-        except ValueError as e:
+        except (ValueError, AttributeError) as e:
             raise EbayError(r.status_code, "risposta non leggibile") from e
+
+
+def _int(value):
+    """Numero intero da un campo eBay; None se manca o non è un numero
+    (un valore strano non deve fermare tutto il giro)."""
+    try:
+        return int(float(value)) if value not in (None, "") else None
+    except (TypeError, ValueError):
+        return None
 
 
 def _money(obj):
@@ -133,8 +147,8 @@ def to_listing(item: dict, game: str, marketplace: str, rates: dict | None = Non
         pct = None
     return Listing(
         title=item.get("title", ""), price=price, shipping=shipping, game=game, auction=auction,
-        bids=int(item.get("bidCount") or 0), hours_left=hours_left,
-        seller=seller.get("username", ""), seller_feedback=seller.get("feedbackScore"), seller_pct=pct,
+        bids=_int(item.get("bidCount")) or 0, hours_left=hours_left,
+        seller=seller.get("username", ""), seller_feedback=_int(seller.get("feedbackScore")), seller_pct=pct,
         country=(item.get("itemLocation") or {}).get("country", ""), marketplace=marketplace,
         url=item.get("itemWebUrl", ""), image=(item.get("image") or {}).get("imageUrl", ""),
         item_id=item.get("itemId", ""),

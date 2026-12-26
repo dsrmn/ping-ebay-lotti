@@ -220,6 +220,9 @@ class FakeTG:
     def __init__(self):
         self.sent = []
 
+    def configured(self, game="default"):
+        return True
+
     def send(self, text, game="default", image=None):
         self.sent.append(text)
         return True
@@ -252,6 +255,39 @@ def test_run_api_error_alert(tmp_path):
     m.run(CFG, ebay=FakeEbay(error=EbayError(403, "x")), tg=tg2, state=State(str(tmp_path / "seen.json")),
           matchers={}, singles={})
     assert tg2.sent == []           # al massimo un avviso ogni 6 ore
+
+
+class SeqEbay(FakeEbay):
+    """Solleva gli errori della lista uno dopo l'altro (l'ultimo si ripete)."""
+    def __init__(self, errors):
+        super().__init__()
+        self.errors = list(errors)
+
+    def search(self, mp, cat, q, auction=False, **kw):
+        self.calls += 1
+        raise self.errors.pop(0) if len(self.errors) > 1 else self.errors[0]
+
+
+def test_api_alert_after_network_error(tmp_path):
+    # primo errore di rete, poi eBay rifiuta per permessi: l'avviso deve partire lo stesso
+    st = State(str(tmp_path / "seen.json"))
+    tg = FakeTG()
+    stats = m.run(CFG, ebay=SeqEbay([EbayError(0, "rete non raggiungibile"), EbayError(403, "denied")]),
+                  tg=tg, state=st, matchers={}, singles={})
+    assert stats["errors"] > 1 and len(tg.sent) == 1 and "403" in tg.sent[0]
+    # solo errori di rete: nessun avviso di permessi
+    tg2 = FakeTG()
+    m.run(CFG, ebay=SeqEbay([EbayError(0, "rete")]), tg=tg2, state=State(str(tmp_path / "s2.json")),
+          matchers={}, singles={})
+    assert tg2.sent == []
+
+
+def test_to_listing_odd_numbers():
+    odd = dict(ITEM, bidCount="?", seller={"username": "a", "feedbackScore": "1234", "feedbackPercentage": "99.5"})
+    lst = to_listing(odd, "pokemon", "EBAY_IT")
+    assert lst.bids == 0 and lst.seller_feedback == 1234
+    lst2 = to_listing(dict(ITEM, seller={"username": "a", "feedbackScore": "n/d"}), "pokemon", "EBAY_IT")
+    assert lst2.seller_feedback is None
 
 
 def test_state_keeps_only_fingerprints(tmp_path):
@@ -506,3 +542,85 @@ def test_listing_of_other_game_is_valued_by_its_own_search(tmp_path):
     st = m.run(CFG, ebay=E(), tg=FakeTG(), state=State(str(tmp_path / "s.json")), matchers=Spia(), singles={},
                log=lambda *a: None)
     assert st["evaluated"] + st["excluded"] == 1 and games == ["yugioh"]
+
+
+# --- Telegram senza chat per un gioco: l'occasione non risulta inviata ------------
+def test_unconfigured_chat_is_not_sent(tmp_path, monkeypatch):
+    import lotti.notify as nt
+    monkeypatch.setattr(nt.requests, "post", lambda *a, **k: (_ for _ in ()).throw(AssertionError("niente rete")))
+    tg = nt.Telegram(token="t", chats={"pokemon": None, "yugioh": "1", "default": None})
+    assert tg.send("ciao", game="pokemon") is False
+    assert nt.Telegram(token="t", chats={"pokemon": None}, dry_run=True).send("ciao", game="pokemon") is True
+    st = State(str(tmp_path / "seen.json"))
+    stats = m.run(CFG, ebay=FakeEbay([ITEM]), tg=tg, state=st, matchers={}, singles={}, log=lambda *a: None)
+    assert stats["sent"] == 0
+    # al giro dopo, con la chat configurata, l'occasione arriva
+    tg2 = FakeTG()
+    stats = m.run(CFG, ebay=FakeEbay([ITEM]), tg=tg2, state=State(str(tmp_path / "seen.json")),
+                  matchers={}, singles={}, log=lambda *a: None)
+    assert stats["sent"] == 1 and len(tg2.sent) == 1
+
+
+def test_api_alert_uses_a_configured_game_chat(tmp_path):
+    class TG(FakeTG):
+        def configured(self, game="default"):
+            return game == "pokemon"
+
+        def send(self, text, game="default", image=None):
+            self.sent.append(game)
+            return game == "pokemon"
+    tg = TG()
+    st = State(str(tmp_path / "seen.json"))
+    m.run(CFG, ebay=FakeEbay(error=EbayError(401, "x")), tg=tg, state=st, matchers={}, singles={},
+          log=lambda *a: None)
+    assert tg.sent == ["pokemon"] and st.data.get("last_api_alert")
+
+
+# --- token eBay illeggibile: errore eBay normale, il giro continua -----------------
+@pytest.mark.parametrize("resp", [_Resp(200, bad_json=True), _Resp(200, {"error": "x"})])
+def test_bad_token_response_is_ebay_error(resp):
+    from lotti.ebay import Ebay
+
+    class S(_Session):
+        def post(self, *a, **k):
+            return resp
+    eb = Ebay("id", "secret", session=S([]))
+    with pytest.raises(EbayError):
+        eb.search("EBAY_IT", "1", "pokemon")
+
+
+def test_search_response_not_an_object_is_ebay_error():
+    from lotti.ebay import Ebay
+    eb = Ebay("id", "secret", session=_Session([_Resp(200, ["lista"])]))
+    with pytest.raises(EbayError):
+        eb.search("EBAY_IT", "1", "pokemon")
+
+
+# --- "fra" è italiano, "120 HP" sono i punti vita ---------------------------------
+def test_fra_is_not_french():
+    assert "french" not in parse("Lotto 100 carte Pokemon fra cui holo e rare", "pokemon").languages
+    assert "french" in parse("Lot 100 cartes pokemon francais", "pokemon").languages
+
+
+@pytest.mark.parametrize("title,damaged", [
+    ("Charizard 120 HP 4/102 Set Base", False),
+    ("Charizard HP 120 Set Base", False),
+    ("Charizard 120HP holo", False),
+    ("Lotto 50 carte pokemon HP", True),
+    ("Lot 100 cards pokemon condition HP/MP", True),
+])
+def test_hp_points_are_not_damage(title, damaged):
+    assert parse(title, "pokemon").damaged is damaged
+
+
+@pytest.mark.parametrize("title,damaged", [
+    ("Lotto 100 carte Pokemon non rovinate", False),
+    ("Lotto 100 carte Pokemon rovinate", True),
+    ("Pokemon Karten Sammlung unbespielt", False),
+    ("Pokemon cards lot never played", False),
+    ("Pokemon cards lot played", True),
+    ("Lot cartes Pokemon non abimees", False),
+    ("Lotto carte Pokemon mai giocate", False),
+])
+def test_negated_damage(title, damaged):
+    assert parse(title, "pokemon").damaged is damaged
