@@ -146,7 +146,7 @@ def to_listing(item: dict, game: str, marketplace: str, rates: dict | None = Non
     except (TypeError, ValueError):
         pct = None
     return Listing(
-        title=item.get("title", ""), price=price, shipping=shipping, game=game, auction=auction,
+        title=item.get("title") or "", price=price, shipping=shipping, game=game, auction=auction,
         bids=_int(item.get("bidCount")) or 0, hours_left=hours_left,
         seller=seller.get("username", ""), seller_feedback=_int(seller.get("feedbackScore")), seller_pct=pct,
         country=(item.get("itemLocation") or {}).get("country", ""), marketplace=marketplace,

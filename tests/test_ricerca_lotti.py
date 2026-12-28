@@ -135,3 +135,34 @@ def test_rates_include_yen(monkeypatch):
     from lotti.refdata import prices
     monkeypatch.setattr(prices, "get_fx", lambda cur, fb, mg: list(cur))
     assert m.load_rates(CFG) == ["JPY", "USD"]
+
+
+def test_one_broken_listing_does_not_stop_the_run(tmp_path, monkeypatch):
+    """Un annuncio che manda in errore la valutazione viene saltato: gli altri sono valutati
+    e notificati come sempre."""
+    real = m.value_listing
+
+    def flaky(p, lst, *a, **kw):
+        if lst.item_id == "rotto":
+            raise ZeroDivisionError("dato strano")
+        return real(p, lst, *a, **kw)
+    monkeypatch.setattr(m, "value_listing", flaky)
+    good = [item(f"ok{i}", "US", "USD", price="40.00") for i in range(3)]
+    eb, tg, stats = go(tmp_path, {("EBAY_US", LOTS, "US"): [item("rotto", "US", "USD")] + good})
+    assert stats["item_errors"] == 1 and stats["listings"] == 4 and stats["evaluated"] + stats["excluded"] == 3
+
+
+def test_title_missing_is_not_an_error(tmp_path):
+    it = item("senza-titolo", "US", "USD")
+    it["title"] = None
+    eb, tg, stats = go(tmp_path, {("EBAY_US", LOTS, "US"): [it]})
+    assert stats["item_errors"] == 0
+
+
+def test_all_listings_broken_makes_the_run_fail(tmp_path, monkeypatch):
+    """Se quasi tutti gli annunci danno errore è un difetto del programma: il giro diventa rosso."""
+    def broken(*a, **kw):
+        raise ValueError("difetto")
+    monkeypatch.setattr(m, "value_listing", broken)
+    with pytest.raises(RuntimeError, match="errori inattesi"):
+        go(tmp_path, {("EBAY_US", LOTS, "US"): [item(f"x{i}", "US", "USD") for i in range(3)]})

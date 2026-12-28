@@ -129,7 +129,8 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     rates = rates if rates is not None else load_rates(cfg)
     sc = cfg.get("singles", {})
     s, n = cfg["search"], cfg["notify"]
-    stats = {"listings": 0, "excluded": 0, "evaluated": 0, "singles": 0, "deals": 0, "sent": 0, "errors": 0}
+    stats = {"listings": 0, "excluded": 0, "evaluated": 0, "singles": 0, "deals": 0, "sent": 0, "errors": 0,
+             "item_errors": 0}
     reasons = {}
     deals = []
     seen_now = set()
@@ -180,38 +181,45 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                     if not items:          # le pagine già lette restano valide
                         continue
                 for it in items:
-                    lst = to_listing(it, game, mp["id"], rates)
-                    if not lst:            # mai in silenzio: qui sparivano tutti gli annunci in yen
-                        unreadable[mp_name] = unreadable.get(mp_name, 0) + 1
-                        continue
-                    if lst.item_id in seen_now:
-                        continue
-                    lst.ship_to = ships_to(mp)
-                    seen_now.add(lst.item_id)
-                    stats["listings"] += 1
-                    p = parser.parse(lst.title, game)
-                    if parser.detect_game(p.norm, game) != game:          # un lotto Yu-Gi-Oh! trovato cercando "pokemon"
-                        seen_now.discard(lst.item_id)   # lo valuta la ricerca del suo gioco
-                        continue
-                    if wrong_place(mp, lst, looks_single(p), lots_from):
-                        seen_now.discard(lst.item_id)
-                        stats["excluded"] += 1
-                        reasons["fuori dai Paesi scelti"] = reasons.get("fuori dai Paesi scelti", 0) + 1
-                        continue
-                    v, deal = value_listing(p, lst, cfg, matchers.get(game), singles.get(game))
-                    if v.excluded:
-                        stats["excluded"] += 1
-                        reasons[v.excluded.split(",")[0]] = reasons.get(v.excluded.split(",")[0], 0) + 1
-                        continue
-                    stats["evaluated"] += 1
-                    if lst.single:
-                        stats["singles"] += 1
-                    if not deal:
-                        continue
-                    status, old = state.check(lst.item_id, v.cost, n.get("renotify_drop_pct", 15))
-                    if status:
-                        deals.append((v.profit, lst, v, old if status == "drop" else None))
+                    lst = None
+                    try:
+                        lst = to_listing(it, game, mp["id"], rates)
+                        if not lst:            # mai in silenzio: qui sparivano tutti gli annunci in yen
+                            unreadable[mp_name] = unreadable.get(mp_name, 0) + 1
+                            continue
+                        if lst.item_id in seen_now:
+                            continue
+                        lst.ship_to = ships_to(mp)
+                        seen_now.add(lst.item_id)
+                        stats["listings"] += 1
+                        p = parser.parse(lst.title, game)
+                        if parser.detect_game(p.norm, game) != game:          # un lotto Yu-Gi-Oh! trovato cercando "pokemon"
+                            seen_now.discard(lst.item_id)   # lo valuta la ricerca del suo gioco
+                            continue
+                        if wrong_place(mp, lst, looks_single(p), lots_from):
+                            seen_now.discard(lst.item_id)
+                            stats["excluded"] += 1
+                            reasons["fuori dai Paesi scelti"] = reasons.get("fuori dai Paesi scelti", 0) + 1
+                            continue
+                        v, deal = value_listing(p, lst, cfg, matchers.get(game), singles.get(game))
+                        if v.excluded:
+                            stats["excluded"] += 1
+                            reasons[v.excluded.split(",")[0]] = reasons.get(v.excluded.split(",")[0], 0) + 1
+                            continue
+                        stats["evaluated"] += 1
+                        if lst.single:
+                            stats["singles"] += 1
+                        if not deal:
+                            continue
+                        status, old = state.check(lst.item_id, v.cost, n.get("renotify_drop_pct", 15))
+                        if status:
+                            deals.append((v.profit, lst, v, old if status == "drop" else None))
 
+                    except Exception as e:     # un annuncio strano non ferma tutto il giro
+                        stats["item_errors"] += 1
+                        if stats["item_errors"] <= 5:
+                            log(f"  ! annuncio {getattr(lst, 'item_id', '') or '?'} saltato per un errore "
+                                f"inatteso: {type(e).__name__}: {e}")
     order = list(cfg["games"])                 # prima i Pokémon, poi per utile
     deals.sort(key=lambda d: (order.index(d[1].game), -d[0]))
     stats["deals"] = len(deals)
@@ -240,5 +248,10 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     log(f"Annunci letti: {stats['listings']} · esclusi: {stats['excluded']} · valutati: {stats['evaluated']} "
         f"(di cui singole: {stats['singles']}) · "
         f"occasioni: {stats['deals']} · messaggi: {stats['sent']} · errori eBay: {stats['errors']} · "
-        f"chiamate eBay: {ebay.calls}")
+        f"chiamate eBay: {ebay.calls}"
+        + (f" · annunci saltati per errori inattesi: {stats['item_errors']}" if stats["item_errors"] else ""))
+    if stats["item_errors"] and stats["item_errors"] * 2 >= max(stats["listings"], 1):
+        # quasi tutti gli annunci danno errore: è un problema del programma, non di un
+        # annuncio strano. Il giro diventa rosso (dopo aver mandato e salvato il resto)
+        raise RuntimeError(f"{stats['item_errors']} annunci su {stats['listings']} saltati per errori inattesi")
     return stats
