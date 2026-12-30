@@ -142,6 +142,17 @@ def test_named_cards_pokemon():
     assert "valore quasi tutto da nomi di carte" in v.notes
 
 
+def test_named_share_before_language_multiplier():
+    # 32 € dal nome su ~53,6 € (60%): non è "quasi tutto da nomi", nemmeno se le
+    # carte sono giapponesi (prima il valore ridotto ×0,75 faceva salire la quota all'80%)
+    for title in ("Lotto 100 carte pokemon con 20 ex e Charizard ex",
+                  "Lotto 100 carte pokemon giapponesi con 20 ex e Charizard ex",
+                  "Lotto 100 carte pokemon rovinate con 20 ex e Charizard ex"):
+        v = ev(title, 10, 5, matcher=POKE)
+        assert any("Charizard" in d for d, _ in v.lines)
+        assert "valore quasi tutto da nomi di carte" not in v.notes, title
+
+
 def test_cheap_names_ignored():
     v = ev("Lotto 100 carte pokemon Pikachu ex Giratina V", 5, matcher=POKE)
     assert not any("Pikachu" in d for d, _ in v.lines)

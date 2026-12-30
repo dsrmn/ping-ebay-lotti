@@ -212,6 +212,10 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
                             rest * bulk_unit))
         v.count = count
     value = sum(e for _, e in v.lines)
+    # quota del valore che viene dai nomi di carte, prima dei moltiplicatori (lingua,
+    # carte rovinate): prima si confrontava con il valore già ridotto e un lotto
+    # giapponese o rovinato risultava "quasi tutto da nomi" anche quando non lo era
+    named_share = named_value / value if value else 0.0
 
     # --- moltiplicatori ----------------------------------------------------------------
     mult = cfg.get("multipliers", {})
@@ -247,7 +251,7 @@ def evaluate(p: Parsed, lst: Listing, cfg: dict, matcher=None) -> Valuation:
     if p.other_game:
         c -= 0.1
         v.notes.append("lotto misto con altri giochi")
-    if value and named_value / value > 0.7:
+    if named_share > 0.7:
         c -= 0.1
         v.notes.append("valore quasi tutto da nomi di carte")
     if not hits and not named_value and not p.only:
