@@ -1,5 +1,4 @@
 """Esecuzione completa: ricerca su eBay → valutazione → notifica."""
-import os
 import time
 
 import yaml
@@ -130,11 +129,12 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     rates = rates if rates is not None else load_rates(cfg)
     sc = cfg.get("singles", {})
     s, n = cfg["search"], cfg["notify"]
-    stats = {"listings": 0, "excluded": 0, "evaluated": 0, "singles": 0, "deals": 0, "sent": 0, "errors": 0}
+    stats = {"listings": 0, "excluded": 0, "evaluated": 0, "singles": 0, "deals": 0, "sent": 0, "errors": 0,
+             "item_errors": 0}
     reasons = {}
     deals = []
     seen_now = set()
-    api_error = None
+    api_error = None          # primo errore eBay di permessi (401/403) del giro
     lots_from = lot_countries(cfg)
     unreadable = {}
 
@@ -174,44 +174,52 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
                             break
                 except EbayError as e:
                     stats["errors"] += 1
-                    api_error = api_error or e
+                    if api_error is None and getattr(e, "status", 0) in (401, 403):
+                        api_error = e      # anche se prima c'è stato un errore di rete
                     log(f"  ! {market_label(mp)} {game} {what} "
                         f"{'aste' if auction else 'compralo subito'}: {e}")
                     if not items:          # le pagine già lette restano valide
                         continue
                 for it in items:
-                    lst = to_listing(it, game, mp["id"], rates)
-                    if not lst:            # mai in silenzio: qui sparivano tutti gli annunci in yen
-                        unreadable[mp_name] = unreadable.get(mp_name, 0) + 1
-                        continue
-                    if lst.item_id in seen_now:
-                        continue
-                    lst.ship_to = ships_to(mp)
-                    seen_now.add(lst.item_id)
-                    stats["listings"] += 1
-                    p = parser.parse(lst.title, game)
-                    if parser.detect_game(p.norm, game) != game:          # un lotto Yu-Gi-Oh! trovato cercando "pokemon"
-                        seen_now.discard(lst.item_id)   # lo valuta la ricerca del suo gioco
-                        continue
-                    if wrong_place(mp, lst, looks_single(p), lots_from):
-                        seen_now.discard(lst.item_id)
-                        stats["excluded"] += 1
-                        reasons["fuori dai Paesi scelti"] = reasons.get("fuori dai Paesi scelti", 0) + 1
-                        continue
-                    v, deal = value_listing(p, lst, cfg, matchers.get(game), singles.get(game))
-                    if v.excluded:
-                        stats["excluded"] += 1
-                        reasons[v.excluded.split(",")[0]] = reasons.get(v.excluded.split(",")[0], 0) + 1
-                        continue
-                    stats["evaluated"] += 1
-                    if lst.single:
-                        stats["singles"] += 1
-                    if not deal:
-                        continue
-                    status, old = state.check(lst.item_id, v.cost, n.get("renotify_drop_pct", 15))
-                    if status:
-                        deals.append((v.profit, lst, v, old if status == "drop" else None))
+                    lst = None
+                    try:
+                        lst = to_listing(it, game, mp["id"], rates)
+                        if not lst:            # mai in silenzio: qui sparivano tutti gli annunci in yen
+                            unreadable[mp_name] = unreadable.get(mp_name, 0) + 1
+                            continue
+                        if lst.item_id in seen_now:
+                            continue
+                        lst.ship_to = ships_to(mp)
+                        seen_now.add(lst.item_id)
+                        stats["listings"] += 1
+                        p = parser.parse(lst.title, game)
+                        if parser.detect_game(p.norm, game) != game:          # un lotto Yu-Gi-Oh! trovato cercando "pokemon"
+                            seen_now.discard(lst.item_id)   # lo valuta la ricerca del suo gioco
+                            continue
+                        if wrong_place(mp, lst, looks_single(p), lots_from):
+                            seen_now.discard(lst.item_id)
+                            stats["excluded"] += 1
+                            reasons["fuori dai Paesi scelti"] = reasons.get("fuori dai Paesi scelti", 0) + 1
+                            continue
+                        v, deal = value_listing(p, lst, cfg, matchers.get(game), singles.get(game))
+                        if v.excluded:
+                            stats["excluded"] += 1
+                            reasons[v.excluded.split(",")[0]] = reasons.get(v.excluded.split(",")[0], 0) + 1
+                            continue
+                        stats["evaluated"] += 1
+                        if lst.single:
+                            stats["singles"] += 1
+                        if not deal:
+                            continue
+                        status, old = state.check(lst.item_id, v.cost, n.get("renotify_drop_pct", 15))
+                        if status:
+                            deals.append((v.profit, lst, v, old if status == "drop" else None))
 
+                    except Exception as e:     # un annuncio strano non ferma tutto il giro
+                        stats["item_errors"] += 1
+                        if stats["item_errors"] <= 5:
+                            log(f"  ! annuncio {getattr(lst, 'item_id', '') or '?'} saltato per un errore "
+                                f"inatteso: {type(e).__name__}: {e}")
     order = list(cfg["games"])                 # prima i Pokémon, poi per utile
     deals.sort(key=lambda d: (order.index(d[1].game), -d[0]))
     stats["deals"] = len(deals)
@@ -226,9 +234,11 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     # errore di permessi eBay: avvisa su Telegram al massimo ogni 6 ore
     if api_error and getattr(api_error, "status", 0) in (401, 403) and not dry_run:
         if time.time() - state.data.get("last_api_alert", 0) > 6 * 3600:
-            tg.send("⚠️ eBay rifiuta le ricerche (" + str(api_error.status) + "). Controlla le chiavi e "
-                    "l'abilitazione della Browse API: vedi README, 'Limiti da conoscere'.")
-            state.data["last_api_alert"] = int(time.time())
+            # la chat generale, o quella di un gioco se c'è solo quella
+            chat = next((g for g in ("default", "pokemon", "yugioh") if tg.configured(g)), "default")
+            if tg.send("⚠️ eBay rifiuta le ricerche (" + str(api_error.status) + "). Controlla le chiavi e "
+                       "l'abilitazione della Browse API: vedi README, 'Limiti da conoscere'.", game=chat):
+                state.data["last_api_alert"] = int(time.time())
     if not dry_run:
         state.save()
     for name, n_bad in unreadable.items():
@@ -238,5 +248,10 @@ def run(cfg, dry_run=False, ebay=None, tg=None, state=None, matchers=None, singl
     log(f"Annunci letti: {stats['listings']} · esclusi: {stats['excluded']} · valutati: {stats['evaluated']} "
         f"(di cui singole: {stats['singles']}) · "
         f"occasioni: {stats['deals']} · messaggi: {stats['sent']} · errori eBay: {stats['errors']} · "
-        f"chiamate eBay: {ebay.calls}")
+        f"chiamate eBay: {ebay.calls}"
+        + (f" · annunci saltati per errori inattesi: {stats['item_errors']}" if stats["item_errors"] else ""))
+    if stats["item_errors"] and stats["item_errors"] * 2 >= max(stats["listings"], 1):
+        # quasi tutti gli annunci danno errore: è un problema del programma, non di un
+        # annuncio strano. Il giro diventa rosso (dopo aver mandato e salvato il resto)
+        raise RuntimeError(f"{stats['item_errors']} annunci su {stats['listings']} saltati per errori inattesi")
     return stats

@@ -76,7 +76,9 @@ class Telegram:
     def send(self, text, game="default", image=None, _retries=2):
         if self.dry_run or not self.configured(game):
             print("---- messaggio (non inviato) ----\n" + text + "\n")
-            return True
+            # senza token o chat il messaggio NON è partito: rispondere True farebbe
+            # segnare l'occasione come già avvisata e non arriverebbe mai
+            return self.dry_run
         base = f"https://api.telegram.org/bot{self.token}/"
         chat = self.chats.get(game)
         try:

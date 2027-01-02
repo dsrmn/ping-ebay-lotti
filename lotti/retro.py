@@ -10,7 +10,7 @@ import re
 import statistics
 from datetime import date, timedelta
 
-from .parser import normalize
+from .parser import normalize, without_negations
 from .rules import YEAR
 
 # sigle di set che nei titoli sono quasi sempre parole normali
@@ -57,7 +57,7 @@ CONDITIONS = [("PO", 0.4, r"\b(?:poor|damaged|dmg)\b"), ("PL", 0.55, r"\bhp\b|he
 
 def condition(p):
     """(sigla, fattore) della condizione scritta nel titolo; (None, 1) se non c'è."""
-    text = re.sub(r"(?:light|slight)(?:ly)? played", "lp", p.norm)
+    text = re.sub(r"(?:light|slight)(?:ly)? played", "lp", without_negations(p.norm))
     return next(((name, factor) for name, factor, pat in CONDITIONS if re.search(pat, text)), (None, 1))
 
 

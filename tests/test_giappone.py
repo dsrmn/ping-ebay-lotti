@@ -155,6 +155,19 @@ def test_japanese_card_never_uses_english_print():
     assert v.excluded and not deal
 
 
+@pytest.mark.parametrize("title,country", [
+    ("Pikachu ex 238/191 Pokemon Card English NM", "US"),
+    ("Pikachu ex 238/191 Pokemon carta italiana", "IT"),
+    ("Pikachu ex 238/191 Pokemon Card", "US"),           # lingua dedotta dal Paese
+])
+def test_english_card_never_uses_japanese_print(title, country):
+    # lo stesso nome e numero in un set giapponese è un'altra carta
+    idx = SinglesIndex("pokemon", {"pikachu ex|238": [[200.0, "ja", "Super Electric Breaker"]]})
+    lst = Listing(title=title, price=20, shipping=5, country=country)
+    v, deal = m.value_listing(parse(lst.title, "pokemon"), lst, CFG, None, idx)
+    assert v.excluded and not deal
+
+
 # --- spediti solo in Giappone ------------------------------------------------------
 def test_forwarding_cost():
     lst = Listing(title="x", price=60, shipping=5, country="JP", ship_to="JP")

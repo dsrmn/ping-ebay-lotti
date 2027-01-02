@@ -12,6 +12,13 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", t).strip()
 
 
+def without_negations(t: str) -> str:
+    """Il titolo normalizzato senza le frasi che negano un danno ("never played", "non rovinate")."""
+    for pat in rules.NOT_DAMAGED:
+        t = re.sub(pat, " ", t)
+    return t
+
+
 def _any(patterns, text):
     return next((p for p in patterns if re.search(p, text)), None)
 
@@ -174,7 +181,7 @@ def parse(title: str, game: str) -> Parsed:
     p.empty = _any(rules.EMPTY, t)
     p.mystery = _any(rules.MYSTERY, t)
     p.sealed = _any(rules.SEALED, t)
-    p.damaged = bool(_any(rules.DAMAGED, t))
+    p.damaged = bool(_any(rules.DAMAGED, without_negations(t)))
     p.languages = [lang for lang, pats in rules.LANGUAGE.items() if _any(pats, t)]
     p.language = p.languages[0] if p.languages else None
     m = re.search(r"(?<![\w/])([a-z]{0,3})0*(\d{1,3})\s*/\s*([a-z]{0,3})?\d{1,3}\b", t)

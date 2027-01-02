@@ -66,9 +66,11 @@ def evaluate_single(p: Parsed, lst: Listing, cfg: dict, index: SinglesIndex) -> 
             if not versions:
                 continue
             same = [x for x in versions if x[1] == want]
-            if not same and lang == "japanese":
+            if not same and lang not in ("korean", "chinese"):
                 # i set giapponesi hanno numerazione propria: stesso nome e numero in un set
-                # inglese è un'altra carta, quindi quel prezzo non vale
+                # dell'altra lingua è un'altra carta, quindi quel prezzo non vale (in tutte e due
+                # le direzioni). Coreane e cinesi seguono i set giapponesi o inglesi: per loro
+                # va bene qualsiasi stampa, con il loro moltiplicatore
                 continue
             same = same or versions
             low, ref_lang, exp = min(same, key=lambda x: x[0])
